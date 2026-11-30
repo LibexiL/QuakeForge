@@ -1,35 +1,63 @@
 #!/usr/bin/env bash
-# Runs inside the Android emulator job. Exercises the map screens and dumps
-# screenshots-as-text, visible UI text and the app log into the CI output.
+# Runs inside the Android emulator job: walks through the app like a user and
+# checks each screen by its visible text. Prints PASS/FAIL lines into the CI log.
 set -u
 PKG=com.libexil.quakeforge
-shot() {   # name
-  adb exec-out screencap -p > "$1.png"
-  echo "================ $1 ================"
-  python3 android/ci/describe_png.py "$1.png"
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml \
-    | grep -o 'text="[^"]*"' | grep -v 'text=""' | head -25 | tr '\n' ' '; echo
+FAILS=0
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > ui.xml; }
+texts() { grep -o 'text="[^"]*"' ui.xml | grep -v 'text=""' | head -20 | tr '\n' ' '; echo; }
+tap_text() {   # tap the centre of the first element whose text is exactly $1
+  dump
+  local xy
+  xy=$(python3 - "$1" <<'PY'
+import re, sys
+xml = open("ui.xml", encoding="utf-8", errors="ignore").read()
+for m in re.finditer(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+    if m.group(1) == sys.argv[1]:
+        x1, y1, x2, y2 = map(int, m.groups()[1:])
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+)
+  if [ -z "$xy" ]; then echo "FAIL: no element with text '$1'"; FAILS=$((FAILS+1)); return; fi
+  adb shell input tap $xy
+}
+expect() {     # name, regex that must appear in the visible texts
+  sleep 6; dump
+  echo "---- $1: $(texts)"
+  if grep -qE "$2" ui.xml; then echo "PASS: $1"; else echo "FAIL: $1 (expected /$2/)"; FAILS=$((FAILS+1)); fi
 }
 adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb logcat -c
-adb shell am start -n $PKG/.MainActivity --es qf_tab map
-sleep 50
-shot map-tab
-# details of the newest quake -> tap the mini map -> back
+adb shell am start -n $PKG/.MainActivity
+sleep 45
+expect "start on quake list" 'text="Showing [0-9]'
+
+# the reported bug: list -> details -> mini map -> Map tab -> tap "Quakes"
 adb shell am start -n $PKG/.MainActivity --es event_key __latest__
-sleep 12
-shot details-1
+expect "details opened" 'text="Local time"'
 adb shell input tap 160 300
-sleep 12
-shot map-tab-from-details      # expect: the Map tab with this quake's card
+expect "mini map opens the Map tab" 'text="Details"'
+tap_text "Quakes"
+expect "Quakes tab works after map" 'text="Showing [0-9]'
+
+# plain tab switching in every direction
+tap_text "Map";      expect "Map tab" 'quakes · past'
+tap_text "Settings"; expect "Settings tab" 'text="Auto-track"'
+tap_text "Quakes";   expect "back to Quakes from Settings" 'text="Showing [0-9]'
+tap_text "Map";      expect "Map again" 'quakes · past'
+tap_text "Quakes";   expect "back to Quakes from Map" 'text="Showing [0-9]'
+
+# map -> details -> back -> Quakes
+tap_text "Map"; sleep 3
 adb shell am start -n $PKG/.MainActivity --es event_key __latest__
-sleep 10
+expect "details over map" 'text="Local time"'
 adb shell input keyevent KEYCODE_BACK
-sleep 8
-shot back-from-details
-adb shell input swipe 160 500 160 150 400
-sleep 3
-shot details-2-scrolled
+expect "back returns to map" 'quakes · past'
+tap_text "Quakes";   expect "Quakes after map/details/back" 'text="Showing [0-9]'
+
+adb exec-out screencap -p > final.png
 echo "================ QuakeForge log ================"
-adb logcat -d -v brief | grep -E "QF\.|AndroidRuntime|FATAL|chromium.*(crash|gone|lost)" | grep -v "QF.MapJS.*diag" | tail -80
+adb logcat -d -v brief | grep -E "QF\.|AndroidRuntime: (FATAL|java)|FATAL" | grep -v "MapJS.*diag" | tail -40
+echo "================ RESULT: $FAILS failure(s) ================"
+exit $FAILS

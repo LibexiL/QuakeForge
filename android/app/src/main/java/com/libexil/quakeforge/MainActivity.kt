@@ -88,10 +88,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun NavHostController.goTab(route: String) = navigate(route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+private fun NavHostController.goTab(route: String) {
+    if (route == "list") {
+        // The quake list is the root of the app: going "home" just drops everything above it.
+        // (Restoring saved tab state for the root would bring back the tab we're leaving.)
+        if (!popBackStack("list", inclusive = false)) navigate("list") { launchSingleTop = true }
+        return
+    }
+    navigate(route) {
+        popUpTo("list") { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 @Composable
@@ -161,7 +169,7 @@ fun AppRoot(openKey: MutableState<String?>, startTab: MutableState<String?>) {
                     if (nav.previousBackStackEntry?.destination?.route == "map") nav.popBackStack()
                     else nav.navigate("map") {
                         // don't restore an old Map-tab history (it may still have a details page on top)
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = false }
+                        popUpTo("list") { saveState = false }
                         launchSingleTop = true
                     }
                 })
