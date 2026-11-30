@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,7 +127,7 @@ fun QuakeMap(
                     loader.shouldInterceptRequest(request.url)
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    Log.w(TAG, "Map renderer gone (crash=${detail.didCrash()}); recreating")
+                    Log.w(TAG, "Map renderer gone (crash=${detail.didCrash()}, prio=${detail.rendererPriorityAtExit()}); recreating")
                     Handler(Looper.getMainLooper()).post { generation++ }
                     return true   // never take the app down with it
                 }
@@ -154,17 +155,26 @@ fun QuakeMap(
             if (ev == Lifecycle.Event.ON_RESUME) web.onResume()
         }
         lifecycle.addObserver(obs)
-        onDispose {
-            lifecycle.removeObserver(obs)
-            try {
-                web.stopLoading()
-                web.removeJavascriptInterface("Android")
-                web.destroy()
-            } catch (_: Exception) {}
-        }
+        onDispose { lifecycle.removeObserver(obs) }
     }
 
-    AndroidView(factory = { web }, modifier = modifier)
+    // key(generation): a recreated WebView (after a renderer crash) must actually replace the old one.
+    // onRelease: destroy only once the view has been detached - destroying an attached WebView can
+    // leave a stuck black surface and take down the renderer other map views share.
+    key(generation) {
+        AndroidView(
+            factory = { web },
+            modifier = modifier,
+            onRelease = { v ->
+                try {
+                    v.stopLoading()
+                    v.removeJavascriptInterface("Android")
+                    (v.parent as? ViewGroup)?.removeView(v)
+                    v.post { try { v.destroy() } catch (_: Exception) {} }
+                } catch (_: Exception) {}
+            },
+        )
+    }
 
     val isReady = ready.value
     val evJson = remember(events) { eventsJson(events) }

@@ -124,7 +124,9 @@ fun AppRoot(openKey: MutableState<String?>, startTab: MutableState<String?>) {
     LaunchedEffect(pending) {
         if (pending != null) {
             openKey.value = null
-            if (!pending.startsWith("test-")) nav.navigate("event/" + Uri.encode(pending))
+            // "__latest__" opens the newest quake (used by the CI emulator check)
+            val k = if (pending == "__latest__") Repo.events.value.firstOrNull()?.key else pending
+            if (k != null && !k.startsWith("test-")) nav.navigate("event/" + Uri.encode(k))
         }
     }
 
