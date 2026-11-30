@@ -22,10 +22,12 @@ sleep 12
 shot details-1
 adb shell input tap 160 300
 sleep 12
-shot full-map
+shot map-tab-from-details      # expect: the Map tab with this quake's card
+adb shell am start -n $PKG/.MainActivity --es event_key __latest__
+sleep 10
 adb shell input keyevent KEYCODE_BACK
-sleep 12
-shot details-2
+sleep 8
+shot back-from-details
 adb shell input swipe 160 500 160 150 400
 sleep 3
 shot details-2-scrolled

@@ -207,7 +207,7 @@ window.QF = (function () {
   }
 
   function pick(point) {
-    const pad = ('ontouchstart' in window) ? 16 : 6;
+    const pad = ('ontouchstart' in window) ? 24 : 6;
     const feats = map.queryRenderedFeatures([[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]], { layers: ['quakes'] });
     let best = null, bestD = 1e9;
     for (const f of feats) {
@@ -273,7 +273,9 @@ window.QF = (function () {
     map = new maplibregl.Map({
       container: 'map', style: buildStyle(),
       center: hasFocus ? [lon, lat] : [-30, 20],
-      zoom: parseFloat(params.get('zoom')) || (hasFocus ? 4 : 1.3),
+      zoom: parseFloat(params.get('zoom')) || parseFloat(params.get('z0')) || (hasFocus ? 4 : 1.3),
+      bearing: parseFloat(params.get('bearing')) || 0,
+      pitch: parseFloat(params.get('pitch')) || 0,
       minZoom: 0, maxZoom: 16, maxPitch: 70,
       interactive: !STATIC, attributionControl: MOBILE ? false : { compact: true },
       renderWorldCopies: true, fadeDuration: 150
@@ -298,6 +300,15 @@ window.QF = (function () {
       }
     });
     if (!STATIC) {
+      // tell the app where the camera is, so it can come back to the same view later
+      map.on('moveend', () => {
+        try {
+          if (window.Android && window.Android.camera) {
+            const c = map.getCenter();
+            window.Android.camera(c.lat, c.lng, map.getZoom(), map.getBearing(), map.getPitch());
+          }
+        } catch (e) {}
+      });
       map.on('click', e => {
         const k = pick(e.point);
         selected = k;

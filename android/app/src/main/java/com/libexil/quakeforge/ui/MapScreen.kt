@@ -46,17 +46,19 @@ import androidx.compose.runtime.LaunchedEffect
 import com.libexil.quakeforge.data.Repo
 
 @Composable
-fun MapScreen(initialKey: String?, onOpen: (String) -> Unit) {
+fun MapScreen(onOpen: (String) -> Unit) {
     val events by Repo.events.collectAsStateWithLifecycle()
     val s by Repo.prefs.state.collectAsStateWithLifecycle()
     val now = rememberNow(15_000)
-    var selected by rememberSaveable { mutableStateOf(initialKey) }
+    // the selected quake survives leaving the tab (e.g. opening its details and coming back)
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusReq by MapUi.focus.collectAsStateWithLifecycle()
+    LaunchedEffect(focusReq?.seq) { focusReq?.let { selected = it.key } }
     val bucket = now / 15_000
     val shown = remember(events, s, bucket) { events.filter { s.accepts(it, System.currentTimeMillis()) } }
     val sel = selected?.let { k -> events.firstOrNull { it.key == k } }
-    val focus = remember(initialKey) { initialKey?.let { k -> events.firstOrNull { it.key == k } } }
     val track by Repo.track.collectAsStateWithLifecycle()
-    val activeTrack = if (s.trackEnabled && initialKey == null) track else null
+    val activeTrack = if (s.trackEnabled) track else null
     LaunchedEffect(activeTrack?.seq) {
         val t = activeTrack ?: return@LaunchedEffect
         if (System.currentTimeMillis() - t.at < 3 * 60_000) selected = t.key
@@ -66,8 +68,9 @@ fun MapScreen(initialKey: String?, onOpen: (String) -> Unit) {
     val chip = Modifier.background(Color(0xCC14181F), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
 
     Box(Modifier.fillMaxSize()) {
-        QuakeMap(Modifier.fillMaxSize(), shown, s, selected, { selected = it }, focus = focus,
-            initialZoom = if (focus != null) 4.0 else 1.3, track = activeTrack, resetSeq = resetSeq)
+        QuakeMap(Modifier.fillMaxSize(), shown, s, selected, { selected = it },
+            track = activeTrack, resetSeq = resetSeq,
+            fly = focusReq, onFlyDone = { MapUi.focus.value = null })
 
         // top: legend on the left, count + "whole globe" button on the right (all below the status bar)
         Row(

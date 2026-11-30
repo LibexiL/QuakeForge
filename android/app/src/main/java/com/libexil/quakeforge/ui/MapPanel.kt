@@ -42,16 +42,36 @@ import org.json.JSONObject
 
 private const val TAG = "QF.Map"
 
+/** Where the interactive map was looking, so it can reopen at the same spot. */
+data class MapCamera(val lat: Double, val lon: Double, val zoom: Double, val bearing: Double, val pitch: Double)
+
+/** A one-shot request for the Map tab to fly to a quake (seq makes repeats distinct). */
+data class FocusRequest(val key: String, val lat: Double, val lon: Double, val seq: Long)
+
+/** State shared by every visit to the Map tab (survives the screen being rebuilt). */
+object MapUi {
+    @Volatile var camera: MapCamera? = null
+    val focus = kotlinx.coroutines.flow.MutableStateFlow<FocusRequest?>(null)
+    private var seq = 0L
+    fun requestFocus(q: QuakeUi) { focus.value = FocusRequest(q.key, q.lat, q.lon, ++seq) }
+}
+
 /** Called from JavaScript (the shared MapLibre globe page). */
 class MapBridge(
     private val onSelect: State<(String?) -> Unit>,
     private val ready: MutableState<Boolean>,
+    private val saveCamera: Boolean,
 ) {
     private val main = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
     fun select(key: String?) {
         main.post { onSelect.value(key?.takeIf { it.isNotEmpty() }) }
+    }
+
+    @JavascriptInterface
+    fun camera(lat: Double, lon: Double, zoom: Double, bearing: Double, pitch: Double) {
+        if (saveCamera) MapUi.camera = MapCamera(lat, lon, zoom, bearing, pitch)
     }
 
     @JavascriptInterface
@@ -101,6 +121,8 @@ fun QuakeMap(
     interactive: Boolean = true,
     track: TrackRequest? = null,
     resetSeq: Int = 0,
+    fly: FocusRequest? = null,
+    onFlyDone: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -138,11 +160,17 @@ fun QuakeMap(
                     return true
                 }
             }
-            addJavascriptInterface(MapBridge(onSelectState, ready), "Android")
-            val q = StringBuilder("https://appassets.androidplatform.net/assets/map.html?zoom=$initialZoom")
+            addJavascriptInterface(MapBridge(onSelectState, ready, saveCamera = interactive), "Android")
+            val q = StringBuilder("https://appassets.androidplatform.net/assets/map.html?z0=$initialZoom")
             q.append("&mobile=1")
             if (!interactive) q.append("&static=1")
-            if (focus != null) q.append("&lat=${focus.lat}&lon=${focus.lon}")
+            val cam = MapUi.camera
+            when {
+                focus != null -> q.append("&lat=${focus.lat}&lon=${focus.lon}")
+                fly != null -> q.append("&lat=${fly.lat}&lon=${fly.lon}&zoom=${maxOf(cam?.zoom ?: 0.0, 4.0)}")
+                interactive && cam != null ->
+                    q.append("&lat=${cam.lat}&lon=${cam.lon}&zoom=${cam.zoom}&bearing=${cam.bearing}&pitch=${cam.pitch}")
+            }
             loadUrl(q.toString())
         }
     }
@@ -204,9 +232,10 @@ fun QuakeMap(
     LaunchedEffect(web, isReady, resetSeq) {
         if (isReady && resetSeq > 0) web.evaluateJavascript("QF.fitAll()", null)
     }
-    LaunchedEffect(web, isReady, focus?.key) {
-        if (isReady && focus != null && interactive) {
-            web.evaluateJavascript("QF.select(${JSONObject.quote(focus.key)}, true)", null)
-        }
+    LaunchedEffect(web, isReady, fly?.seq) {
+        val f = fly ?: return@LaunchedEffect
+        if (!isReady) return@LaunchedEffect
+        web.evaluateJavascript("QF.select(${JSONObject.quote(f.key)}, true)", null)
+        onFlyDone()   // one-shot: a rebuilt map must not fly here again
     }
 }

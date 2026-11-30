@@ -48,6 +48,7 @@ import com.libexil.quakeforge.service.Watchdog
 import com.libexil.quakeforge.ui.DetailScreen
 import com.libexil.quakeforge.ui.ListScreen
 import com.libexil.quakeforge.ui.MapScreen
+import com.libexil.quakeforge.ui.MapUi
 import com.libexil.quakeforge.ui.QuakeTheme
 import com.libexil.quakeforge.ui.SettingsScreen
 
@@ -149,16 +150,16 @@ fun AppRoot(openKey: MutableState<String?>, startTab: MutableState<String?>) {
                 ListScreen(onOpen = { nav.navigate("event/" + Uri.encode(it)) }, onSettings = { nav.goTab("settings") })
             }
             composable("map") {
-                MapScreen(null) { nav.navigate("event/" + Uri.encode(it)) }
-            }
-            composable("map/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
-                val k = e.arguments?.getString("key")?.let { Uri.decode(it) }
-                MapScreen(k) { nav.navigate("event/" + Uri.encode(it)) }
+                MapScreen { nav.navigate("event/" + Uri.encode(it)) }
             }
             composable("settings") { SettingsScreen() }
             composable("event/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { e ->
                 val k = Uri.decode(e.arguments?.getString("key") ?: "")
-                DetailScreen(k, onBack = { nav.popBackStack() }, onShowOnMap = { nav.navigate("map/" + Uri.encode(it)) })
+                // "show on map" goes to the one Map tab (never a second map screen stacked on top)
+                DetailScreen(k, onBack = { nav.popBackStack() }, onShowOnMap = { key ->
+                    Repo.events.value.firstOrNull { it.key == key }?.let { MapUi.requestFocus(it) }
+                    nav.goTab("map")
+                })
             }
         }
     }
