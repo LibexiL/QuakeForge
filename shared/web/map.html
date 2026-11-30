@@ -231,6 +231,19 @@ window.QF = (function () {
   }
 
   // --------------------------------------------------------------- init
+  function diag(tag) {
+    try {
+      const c = map && map.getCanvas();
+      console.log('QF diag ' + tag + ': view=' + innerWidth + 'x' + innerHeight + ' dpr=' + devicePixelRatio +
+        ' canvas=' + (c ? c.width + 'x' + c.height : '-') + ' loaded=' + (map ? map.loaded() : '-') +
+        ' zoom=' + (map ? map.getZoom().toFixed(2) : '-') + ' layers=' + (map && map.getStyle() ? map.getStyle().layers.length : '-'));
+    } catch (e) { console.log('QF diag failed ' + e); }
+  }
+  function startMap() {
+  // A WebView can load the page before it has been laid out (0x0); creating
+  // the map then gives a zero-size canvas that never draws. Wait for a size.
+  const el = document.getElementById('map');
+  if (el.clientWidth < 2 || el.clientHeight < 2) { requestAnimationFrame(startMap); return; }
   try {
     const lat = parseFloat(params.get('lat')), lon = parseFloat(params.get('lon'));
     const hasFocus = !isNaN(lat) && !isNaN(lon);
@@ -288,6 +301,13 @@ window.QF = (function () {
     qfShowError('could not start the map (WebGL?): ' + (err && err.message ? err.message : err));
     setTimeout(connectNative, 0);
   }
+  diag('created');
+  }
+  startMap();
+  window.addEventListener('resize', () => { if (map) { map.resize(); map.triggerRepaint(); } });
+  setTimeout(() => diag('5s'), 5000);
+  setTimeout(() => diag('15s'), 15000);
+
   setLegend();
 
   return {
@@ -306,7 +326,8 @@ window.QF = (function () {
       if (e && fly && map) map.flyTo({ center: [e.lo, e.la], zoom: Math.max(map.getZoom(), 4), duration: 900, essential: true });
     },
     focus(lat, lon, zoom) { if (map) map.jumpTo({ center: [lon, lat], zoom: zoom || map.getZoom() }); },
-    fitAll() { if (map) map.flyTo({ center: [-30, 20], zoom: 1.3 }); }
+    fitAll() { if (map) map.flyTo({ center: [-30, 20], zoom: 1.3 }); },
+    resize() { if (map) { map.resize(); map.triggerRepaint(); } }
   };
 })();
 </script>
