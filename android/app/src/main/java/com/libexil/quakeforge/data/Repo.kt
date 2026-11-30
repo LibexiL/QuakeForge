@@ -12,7 +12,9 @@ import com.libexil.quakeforge.core.Event
 import com.libexil.quakeforge.core.Parse
 import com.libexil.quakeforge.core.Revision
 import com.libexil.quakeforge.core.Solution
+import com.libexil.quakeforge.core.TrackRules
 import com.libexil.quakeforge.core.idsIn
+import com.libexil.quakeforge.core.pickTrackTarget
 import com.libexil.quakeforge.notify.Notifier
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +77,10 @@ private fun Event.toUi(): QuakeUi {
     )
 }
 
+/** A request for the map to fly to a quake (seq makes repeated requests distinct). */
+data class TrackRequest(val key: String, val lat: Double, val lon: Double, val mag: Double?, val place: String,
+                        val at: Long, val seq: Long)
+
 data class SourceStatus(val ok: Boolean? = null, val msg: String = "connecting…", val lastOk: Long = 0)
 
 @SuppressLint("StaticFieldLeak") // holds the application context only
@@ -101,6 +107,10 @@ object Repo {
     val emsc: StateFlow<SourceStatus> = _emsc.asStateFlow()
     private val _lastAlert = MutableStateFlow<Alert?>(null)
     val lastAlert: StateFlow<Alert?> = _lastAlert.asStateFlow()
+    private val _track = MutableStateFlow<TrackRequest?>(null)
+    val track: StateFlow<TrackRequest?> = _track.asStateFlow()
+    private val tracked = LinkedHashSet<String>()
+    private var trackSeq = 0L
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -269,6 +279,20 @@ object Repo {
         dirty = true
         val urgent = changes.any { it.kind == "new" && now - it.event.time < 30 * 60_000L }
         scheduleSnapshot(if (urgent) 0 else 250)
+        try {
+            val s = prefs.value
+            val r = s.rules
+            val tr = TrackRules(s.trackEnabled, s.trackMinMag, s.trackNearOnly, r.homeLat, r.homeLon,
+                r.localRadiusKm, s.trackOnRevision, r.earthquakesOnly)
+            pickTrackTarget(changes, tr, now, tracked)?.let { c ->
+                val ev = c.event
+                tracked.add(ev.key)
+                if (tracked.size > 500) tracked.iterator().let { repeat(300) { _ -> it.next(); it.remove() } }
+                _track.value = TrackRequest(ev.key, ev.lat, ev.lon, ev.mag, ev.place, now, ++trackSeq)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Auto-track failed", e)
+        }
         try {
             val t = LocalTime.now()
             var alerts = alertEngine.evaluate(changes, now, t.hour * 60 + t.minute)

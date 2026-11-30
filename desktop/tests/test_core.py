@@ -209,3 +209,30 @@ def test_bulk_week_load_is_fast():
     c.upsert_many(sols, NOW)
     assert time.perf_counter() - t0 < 2.0
     assert len(c.events) == 3000
+
+
+def test_track():
+    from quakeforge.core.track import TrackRules, pick_track_target
+    r = TrackRules(min_mag=4.5)
+    c = Catalog()
+    small = c.upsert(parse_usgs_feature(usgs("s1", NOW, 3.0)), NOW)
+    big = c.upsert(parse_usgs_feature(usgs("b1", NOW, 5.0, lat=0, lon=0)), NOW)
+    bigger = c.upsert(parse_usgs_feature(usgs("b2", NOW, 6.0, lat=10, lon=10)), NOW)
+    old = c.upsert(parse_usgs_feature(usgs("o1", NOW - HOUR, 7.0, lat=20, lon=20)), NOW)
+    t = pick_track_target([small, big, bigger, old], r, NOW, set())
+    assert t.event.key == "USGS:b2"
+    # already tracked -> ignored; small revision -> ignored; big revision -> re-track
+    already = {"USGS:b2", "USGS:b1"}
+    assert pick_track_target([bigger], r, NOW, already) is None
+    rv = c.upsert(parse_usgs_feature(usgs("b2", NOW, 6.1, lat=10, lon=10, updated=NOW + 5)), NOW + 5)
+    assert pick_track_target([rv], r, NOW, already) is None
+    rv = c.upsert(parse_usgs_feature(usgs("b2", NOW, 6.6, lat=10, lon=10, updated=NOW + 9)), NOW + 9)
+    assert pick_track_target([rv], r, NOW, already).event.key == "USGS:b2"
+    # revised up across the minimum -> tracked
+    up = c.upsert(parse_usgs_feature(usgs("s1", NOW, 4.8, updated=NOW + 7)), NOW + 7)
+    assert pick_track_target([up], r, NOW, already).event.key == "USGS:s1"
+    # near-home only
+    rn = TrackRules(min_mag=4.5, near_only=True, home_lat=35.0, home_lon=-118.0, radius_km=100)
+    assert pick_track_target([big, bigger], rn, NOW, set()) is None
+    assert pick_track_target([up], rn, NOW, set()).event.key == "USGS:s1"
+    assert pick_track_target([big], TrackRules(enabled=False), NOW, set()) is None

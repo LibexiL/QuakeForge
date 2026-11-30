@@ -133,6 +133,30 @@ fun SettingsScreen() {
                 }
             }
 
+            item { SectionTitle("Auto-track") }
+            item {
+                SwitchRow("Auto-track new earthquakes", "The map flies to new quakes, highlights them and shows their details",
+                    s.trackEnabled) { v -> upd { it.copy(trackEnabled = v) } }
+            }
+            if (s.trackEnabled) {
+                item { MagSlider("Track quakes of magnitude", s.trackMinMag, 1.0, 8.0) { v -> upd { it.copy(trackMinMag = v) } } }
+                item {
+                    ChoiceRow("Track quakes", listOf("false" to "Anywhere in the world", "true" to "Only near home (alert radius)"),
+                        s.trackNearOnly.toString()) { v -> upd { it.copy(trackNearOnly = v == "true") } }
+                }
+                item { SwitchRow("Re-track big revisions", "When a tracked quake's magnitude changes by 0.3 or more", s.trackOnRevision) { v -> upd { it.copy(trackOnRevision = v) } } }
+                item {
+                    ChoiceRow("Zoom in to", listOf("3" to "Region (wide)", "4" to "Area", "5" to "Close (recommended)", "6" to "Very close", "8" to "Street level"),
+                        s.trackZoom.toString()) { v -> upd { it.copy(trackZoom = v.toInt()) } }
+                }
+                item {
+                    ChoiceRow("Zoom back out", listOf("0" to "Stay on the quake", "30" to "After 30 seconds", "60" to "After 1 minute",
+                        "120" to "After 2 minutes", "300" to "After 5 minutes"), s.trackReturnS.toString()) { v -> upd { it.copy(trackReturnS = v.toInt()) } }
+                }
+                item { SwitchRow("Don't move the map while I'm using it", "Waits 20 seconds after you pan or zoom", s.trackRespectUser) { v -> upd { it.copy(trackRespectUser = v) } } }
+                item { SwitchRow("Jump to the Map tab", "When the app is open and a quake is tracked", s.trackOpenMap) { v -> upd { it.copy(trackOpenMap = v) } } }
+            }
+
             item { SectionTitle("Quiet hours") }
             item { SwitchRow("Quiet hours", "Alerts still appear, but silently", r.quietEnabled) { v -> upd { it.copy(rules = it.rules.copy(quietEnabled = v)) } } }
             if (r.quietEnabled) {

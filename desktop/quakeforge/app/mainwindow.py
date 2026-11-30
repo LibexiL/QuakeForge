@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 from ..core.merge import Change
+from ..core.track import TrackRules, pick_track_target
 from ..core.model import fmt_mag
 from .details import details_html
 from .engine import Engine
@@ -117,6 +118,12 @@ class MainWindow(QMainWindow):
         tb.addWidget(QLabel("  "))
         tb.addWidget(self.emsc_dot)
         tb.addSeparator()
+        self.track_act = QAction("🎯 Auto-track", self)
+        self.track_act.setCheckable(True)
+        self.track_act.setChecked(self.s.track_enabled)
+        self.track_act.setToolTip("Fly the map to new quakes automatically (settings: ⚙ → Auto-track)")
+        self.track_act.toggled.connect(self._track_toggled)
+        tb.addAction(self.track_act)
         self.update_act = QAction("⬆ Update", self)
         self.update_act.setVisible(False)
         tb.addAction(self.update_act)
@@ -124,6 +131,9 @@ class MainWindow(QMainWindow):
         self.mute_btn.setCheckable(True)
         self.mute_btn.setToolTip("Mute sounds and voice")
         self._update_mute_text()
+        self.track_act.blockSignals(True)
+        self.track_act.setChecked(self.s.track_enabled)
+        self.track_act.blockSignals(False)
         tb.addWidget(self.mute_btn)
         refresh = QAction("⟳ Refresh", self)
         refresh.setShortcut(QKeySequence("F5"))
@@ -228,6 +238,11 @@ class MainWindow(QMainWindow):
         self.map_timer = QTimer(self)
         self.map_timer.setSingleShot(True)
         self.map_timer.timeout.connect(self.push_map)
+        self.tracked: set[str] = set()
+        self.track_return = QTimer(self)
+        self.track_return.setSingleShot(True)
+        self.track_return.timeout.connect(
+            lambda: self._js(f"QF.overview({str(self.s.track_respect_user).lower()})"))
         self.tick_timer = QTimer(self)
         self.tick_timer.setInterval(1000)
         self.tick_timer.timeout.connect(self._tick)
@@ -303,6 +318,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------- updates
     def on_changes(self, changes: list[Change]) -> None:
         self.model.apply_changes(changes)
+        try:
+            self._maybe_track(changes)
+        except Exception:  # noqa: BLE001
+            log.exception("Auto-track failed")
         if self.selected_key and any(c.event.key == self.selected_key for c in changes):
             self._show_details(self.selected_key)
         self.schedule_map()
@@ -430,6 +449,49 @@ class MainWindow(QMainWindow):
         sb = self.details.verticalScrollBar().value()
         self.details.setHtml(details_html(ev, self.s, self.s.theme != "light"))
         self.details.verticalScrollBar().setValue(sb)
+
+    # --------------------------------------------------------- auto-track
+    def _track_toggled(self, on: bool) -> None:
+        self.s.track_enabled = on
+        self.s.save()
+        if not on:
+            self.track_return.stop()
+
+    def _maybe_track(self, changes: list[Change]) -> None:
+        s = self.s
+        a = s.alerts
+        rules = TrackRules(enabled=s.track_enabled, min_mag=s.track_min_mag, near_only=s.track_near_only,
+                           home_lat=a.home_lat, home_lon=a.home_lon, radius_km=a.local_radius_km,
+                           on_revision=s.track_on_revision, earthquakes_only=a.earthquakes_only)
+        c = pick_track_target(changes, rules, now_ms(), self.tracked)
+        if c is None:
+            return
+        ev = c.event
+        self.tracked.add(ev.key)
+        if len(self.tracked) > 500:
+            self.tracked = set(list(self.tracked)[-200:])
+        log.info("Auto-tracking M%s %s", ev.mag, ev.place)
+        self.schedule_map(0)
+        # select in the list only if it's visible with the current filters (never change the user's filters)
+        row = self.model.row_of.get(ev.key)
+        if row is not None:
+            pidx = self.proxy.mapFromSource(self.model.index(row, 0))
+            if pidx.isValid():
+                self._syncing = True
+                self.table.selectionModel().setCurrentIndex(
+                    pidx, QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows)
+                self.table.scrollTo(pidx, QAbstractItemView.ScrollHint.EnsureVisible)
+                self._syncing = False
+        self.selected_key = ev.key
+        self._show_details(ev.key)
+        js = (f"QF.track({json.dumps(ev.key)}, {ev.lat}, {ev.lon}, {int(s.track_zoom)}, "
+              f"{str(s.track_respect_user).lower()})")
+        # let the new point reach the map first
+        QTimer.singleShot(600, lambda: self._js(js))
+        if s.track_return_s > 0:
+            self.track_return.start(int(s.track_return_s * 1000) + 2500)
+        if s.track_raise_window and not self.isVisible():
+            self.bring_to_front()
 
     # ------------------------------------------------------------- banner
     def show_banner(self, text: str, color: str, key: str | None) -> None:

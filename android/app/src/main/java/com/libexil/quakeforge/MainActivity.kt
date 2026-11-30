@@ -113,6 +113,13 @@ fun AppRoot(openKey: MutableState<String?>, startTab: MutableState<String?>) {
     LaunchedEffect(tab) {
         if (tab == "map" || tab == "settings") { startTab.value = null; nav.goTab(tab) }
     }
+    val trackReq by Repo.track.collectAsStateWithLifecycle()
+    val settingsNow by Repo.prefs.state.collectAsStateWithLifecycle()
+    LaunchedEffect(trackReq?.seq) {
+        val t = trackReq ?: return@LaunchedEffect
+        if (settingsNow.trackEnabled && settingsNow.trackOpenMap && !route.startsWith("map") &&
+            !route.startsWith("event") && System.currentTimeMillis() - t.at < 60_000) nav.goTab("map")
+    }
     val pending = openKey.value
     LaunchedEffect(pending) {
         if (pending != null) {

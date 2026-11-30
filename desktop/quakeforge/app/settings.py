@@ -80,6 +80,15 @@ class Settings:
     list_min_mag: float = 2.5
     near_me_only: bool = False
     show_deleted: bool = False
+    # auto-track
+    track_enabled: bool = True
+    track_min_mag: float = 4.5
+    track_near_only: bool = False
+    track_on_revision: bool = True
+    track_zoom: int = 5
+    track_return_s: int = 60            # 0 = stay on the quake
+    track_respect_user: bool = True     # don't move the map while you're using it
+    track_raise_window: bool = False
     # location
     home_name: str = ""
     # sound / voice

@@ -34,6 +34,8 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.libexil.quakeforge.data.AppSettings
 import com.libexil.quakeforge.data.QuakeUi
+import com.libexil.quakeforge.data.TrackRequest
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -96,6 +98,7 @@ fun QuakeMap(
     focus: QuakeUi? = null,
     initialZoom: Double = 1.3,
     interactive: Boolean = true,
+    track: TrackRequest? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -173,6 +176,18 @@ fun QuakeMap(
     }
     LaunchedEffect(web, isReady, selected) {
         if (isReady) web.evaluateJavascript("QF.select(${JSONObject.quote(selected ?: "")}, false)", null)
+    }
+    LaunchedEffect(web, isReady, track?.seq) {
+        val t = track ?: return@LaunchedEffect
+        if (!isReady || !interactive) return@LaunchedEffect
+        if (System.currentTimeMillis() - t.at > 3 * 60_000) return@LaunchedEffect   // stale request
+        delay(600)   // let the new quake reach the map first
+        val respect = settings.trackRespectUser
+        web.evaluateJavascript("QF.track(${JSONObject.quote(t.key)}, ${t.lat}, ${t.lon}, ${settings.trackZoom}, $respect)", null)
+        if (settings.trackReturnS > 0) {
+            delay(settings.trackReturnS * 1000L + 2500)
+            web.evaluateJavascript("QF.overview($respect)", null)
+        }
     }
     LaunchedEffect(web, isReady, focus?.key) {
         if (isReady && focus != null && interactive) {

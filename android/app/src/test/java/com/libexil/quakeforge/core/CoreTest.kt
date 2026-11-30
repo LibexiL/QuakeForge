@@ -143,4 +143,21 @@ class CoreTest {
         assertNull(Parse.usgsFeature(JSONObject().put("bad", true)))
         assertNotNull(Parse.usgsCollection("{\"features\":[{\"x\":1}]}"))
     }
+
+    @Test fun track() {
+        val r = TrackRules(minMag = 4.5)
+        val c = Catalog()
+        val small = c.upsert(usgs("s1", now, 3.0), now)!!
+        val big = c.upsert(usgs("b1", now, 5.0, lat = 0.0, lon = 0.0), now)!!
+        val bigger = c.upsert(usgs("b2", now, 6.0, lat = 10.0, lon = 10.0), now)!!
+        val old = c.upsert(usgs("o1", now - HOUR, 7.0, lat = 20.0, lon = 20.0), now)!!
+        assertEquals("USGS:b2", pickTrackTarget(listOf(small, big, bigger, old), r, now, emptySet())!!.event.key)
+        val already = setOf("USGS:b2", "USGS:b1")
+        assertNull(pickTrackTarget(listOf(bigger), r, now, already))
+        val rv = c.upsert(usgs("b2", now, 6.6, lat = 10.0, lon = 10.0, updated = now + 9), now + 9)!!
+        assertEquals("USGS:b2", pickTrackTarget(listOf(rv), r, now, already)!!.event.key)
+        val up = c.upsert(usgs("s1", now, 4.8, updated = now + 7), now + 7)!!
+        assertEquals("USGS:s1", pickTrackTarget(listOf(up), r, now, already)!!.event.key)
+        assertNull(pickTrackTarget(listOf(big), TrackRules(enabled = false), now, emptySet()))
+    }
 }

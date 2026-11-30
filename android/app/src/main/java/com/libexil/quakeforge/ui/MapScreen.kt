@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.libexil.quakeforge.core.Geo
+import com.libexil.quakeforge.core.fmtMag
+import androidx.compose.runtime.LaunchedEffect
 import com.libexil.quakeforge.data.Repo
 
 @Composable
@@ -45,10 +47,24 @@ fun MapScreen(initialKey: String?, onOpen: (String) -> Unit) {
     val shown = remember(events, s, bucket) { events.filter { s.accepts(it, System.currentTimeMillis()) } }
     val sel = selected?.let { k -> events.firstOrNull { it.key == k } }
     val focus = remember(initialKey) { initialKey?.let { k -> events.firstOrNull { it.key == k } } }
+    val track by Repo.track.collectAsStateWithLifecycle()
+    val activeTrack = if (s.trackEnabled && initialKey == null) track else null
+    LaunchedEffect(activeTrack?.seq) {
+        val t = activeTrack ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - t.at < 3 * 60_000) selected = t.key
+    }
 
     Box(Modifier.fillMaxSize()) {
         QuakeMap(Modifier.fillMaxSize(), shown, s, selected, { selected = it }, focus = focus,
-            initialZoom = if (focus != null) 4.0 else 1.3)
+            initialZoom = if (focus != null) 4.0 else 1.3, track = activeTrack)
+        if (s.trackEnabled) {
+            Text(
+                "🎯 Auto-track M${fmtMag(s.trackMinMag)}+",
+                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (sel != null) 100.dp else 10.dp)
+                    .background(Color(0xCC14181F), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                color = Color.White, fontSize = 12.sp,
+            )
+        }
         Legend(s.colorBy, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp))
         Text(
             "${shown.size} quakes · ${when (s.listWindow) { "hour" -> "past hour"; "week" -> "past week"; else -> "past day" }}" +

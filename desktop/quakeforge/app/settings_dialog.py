@@ -51,6 +51,7 @@ class SettingsDialog(QDialog):
         self.check_updates_cb = check_updates_cb
         tabs = QTabWidget()
         tabs.addTab(self._alerts_tab(), "Alerts")
+        tabs.addTab(self._track_tab(), "Auto-track")
         tabs.addTab(self._sound_tab(), "Sound && voice")
         tabs.addTab(self._location_tab(), "Location")
         tabs.addTab(self._display_tab(), "Display")
@@ -159,6 +160,35 @@ class SettingsDialog(QDialog):
 
     def _tier_test_value(self) -> str:
         return self.test_tier.currentData()
+
+    def _track_tab(self) -> QWidget:
+        s = self.s
+        w = QWidget()
+        f = QFormLayout(w)
+        f.addRow(QLabel("When a new quake comes in, the map flies to it, highlights it and shows its details."))
+        self.tr_on = QCheckBox("Auto-track new earthquakes")
+        self.tr_on.setChecked(s.track_enabled)
+        f.addRow(self.tr_on)
+        self.tr_min = _mag_spin(s.track_min_mag)
+        f.addRow("Minimum magnitude", self.tr_min)
+        self.tr_where = _combo([("Anywhere in the world", False), ("Only near home (alert radius)", True)], s.track_near_only)
+        f.addRow("Track quakes", self.tr_where)
+        self.tr_rev = QCheckBox("Re-track when a quake's magnitude is revised by 0.3 or more")
+        self.tr_rev.setChecked(s.track_on_revision)
+        f.addRow(self.tr_rev)
+        self.tr_zoom = _combo([("Region (wide)", 3), ("Area", 4), ("Close (recommended)", 5), ("Very close", 6), ("Street level", 8)],
+                              s.track_zoom)
+        f.addRow("Zoom in to", self.tr_zoom)
+        self.tr_return = _combo([("Stay on the quake", 0), ("After 30 seconds", 30), ("After 1 minute", 60),
+                                 ("After 2 minutes", 120), ("After 5 minutes", 300)], s.track_return_s)
+        f.addRow("Zoom back out", self.tr_return)
+        self.tr_respect = QCheckBox("Don't move the map while I'm using it (20 s after I pan or zoom)")
+        self.tr_respect.setChecked(s.track_respect_user)
+        f.addRow(self.tr_respect)
+        self.tr_raise = QCheckBox("Open the QuakeForge window when a quake is tracked")
+        self.tr_raise.setChecked(s.track_raise_window)
+        f.addRow(self.tr_raise)
+        return w
 
     def _sound_tab(self) -> QWidget:
         s = self.s
@@ -444,6 +474,14 @@ class SettingsDialog(QDialog):
         s.tts_min_tier = self.tts_min.currentData()
         s.tts_voice = self.voice.currentData()
         s.tts_rate = self.rate.value() / 10.0
+        s.track_enabled = self.tr_on.isChecked()
+        s.track_min_mag = self.tr_min.value()
+        s.track_near_only = bool(self.tr_where.currentData())
+        s.track_on_revision = self.tr_rev.isChecked()
+        s.track_zoom = int(self.tr_zoom.currentData())
+        s.track_return_s = int(self.tr_return.currentData())
+        s.track_respect_user = self.tr_respect.isChecked()
+        s.track_raise_window = self.tr_raise.isChecked()
         s.theme = self.theme.currentData()
         s.units = self.units.currentData()
         s.time_utc = self.utc.isChecked()

@@ -45,6 +45,15 @@ data class AppSettings(
     val retentionDays: Int = 7,
     val onboarded: Boolean = false,
     val autoCheckUpdates: Boolean = true,
+    // auto-track
+    val trackEnabled: Boolean = true,
+    val trackMinMag: Double = 4.5,
+    val trackNearOnly: Boolean = false,
+    val trackOnRevision: Boolean = true,
+    val trackZoom: Int = 5,
+    val trackReturnS: Int = 60,
+    val trackRespectUser: Boolean = true,
+    val trackOpenMap: Boolean = false,
 )
 
 /** Settings persisted as one JSON blob in SharedPreferences, exposed as a StateFlow. */
@@ -92,6 +101,9 @@ class Prefs(context: Context) {
             put("listWindow", s.listWindow); put("listMinMag", s.listMinMag); put("nearOnly", s.nearOnly)
             put("showDeleted", s.showDeleted); put("retentionDays", s.retentionDays); put("onboarded", s.onboarded)
             put("autoCheckUpdates", s.autoCheckUpdates)
+            put("trackEnabled", s.trackEnabled); put("trackMinMag", s.trackMinMag); put("trackNearOnly", s.trackNearOnly)
+            put("trackOnRevision", s.trackOnRevision); put("trackZoom", s.trackZoom); put("trackReturnS", s.trackReturnS)
+            put("trackRespectUser", s.trackRespectUser); put("trackOpenMap", s.trackOpenMap)
         }
 
         fun fromJson(o: JSONObject): AppSettings {
@@ -150,6 +162,14 @@ class Prefs(context: Context) {
                 retentionDays = o.optInt("retentionDays", d.retentionDays).coerceIn(1, 30),
                 onboarded = o.optBoolean("onboarded", d.onboarded),
                 autoCheckUpdates = o.optBoolean("autoCheckUpdates", d.autoCheckUpdates),
+                trackEnabled = o.optBoolean("trackEnabled", d.trackEnabled),
+                trackMinMag = o.optDouble("trackMinMag", d.trackMinMag),
+                trackNearOnly = o.optBoolean("trackNearOnly", d.trackNearOnly),
+                trackOnRevision = o.optBoolean("trackOnRevision", d.trackOnRevision),
+                trackZoom = o.optInt("trackZoom", d.trackZoom),
+                trackReturnS = o.optInt("trackReturnS", d.trackReturnS),
+                trackRespectUser = o.optBoolean("trackRespectUser", d.trackRespectUser),
+                trackOpenMap = o.optBoolean("trackOpenMap", d.trackOpenMap),
             )
         }
     }
