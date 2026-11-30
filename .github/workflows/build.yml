@@ -70,6 +70,12 @@ jobs:
           CLEAN=$(printf '%s' "$KS_B64" | tr -d ' \r\n\t')
           PW=$(printf '%s' "$KS_PW" | tr -d ' \r\n\t')
           echo "::add-mask::$PW"
+          # the two secrets are easy to paste into each other's slot; the key is the long one
+          if [ ${#CLEAN} -lt 100 ] && [ ${#PW} -gt 100 ]; then
+            echo "Secrets look swapped (key is in QF_KEYSTORE_PASSWORD) - using them the other way round"
+            TMP="$CLEAN"; CLEAN="$PW"; PW="$TMP"
+            echo "::add-mask::$PW"
+          fi
           echo "QF_KEYSTORE_B64 length after cleanup: ${#CLEAN} characters (expected 1424)"
           echo "QF_KEYSTORE_PASSWORD length after cleanup: ${#PW} characters (expected 24)"
           if ! printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/qf.jks" 2>/dev/null; then
