@@ -43,7 +43,7 @@ expect "Quakes tab works after map" 'text="Showing [0-9]'
 
 # plain tab switching in every direction
 tap_text "Map";      expect "Map tab" 'quakes · past'
-tap_text "Settings"; expect "Settings tab" 'text="Auto-track"'
+tap_text "Settings"; expect "Settings tab" 'text="Earthquake notifications"'
 tap_text "Quakes";   expect "back to Quakes from Settings" 'text="Showing [0-9]'
 tap_text "Map";      expect "Map again" 'quakes · past'
 tap_text "Quakes";   expect "back to Quakes from Map" 'text="Showing [0-9]'
