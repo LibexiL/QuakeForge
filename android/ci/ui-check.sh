@@ -7,7 +7,7 @@ adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb logcat -c
 adb shell am start -n $PKG/.MainActivity --es qf_tab map
-sleep 45
+sleep 50
 adb exec-out screencap -p > map-tab.png
 echo "================ QuakeForge log ================"
 adb logcat -d -v brief | grep -E "QF\.|chromium|cr_|WebView|AndroidRuntime|FATAL" | tail -150

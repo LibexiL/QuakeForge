@@ -238,10 +238,11 @@ window.QF = (function () {
       console.log('QF diag ' + tag + ': view=' + innerWidth + 'x' + innerHeight + ' el=' + el.clientWidth + 'x' + el.clientHeight +
         ' vis=' + document.visibilityState + ' dpr=' + devicePixelRatio +
         ' canvas=' + (c ? c.width + 'x' + c.height : '-') + ' loaded=' + (map ? map.loaded() : '-') +
-        ' zoom=' + (map ? map.getZoom().toFixed(2) : '-') + ' layers=' + (map && map.getStyle() ? map.getStyle().layers.length : '-'));
+        ' zoom=' + (map ? map.getZoom().toFixed(2) : '-') + ' layers=' + (map && map.getStyle() ? map.getStyle().layers.length : '-') +
+        ' renders=' + renders + ' tilesOk=' + tilesOk + ' tileErr=' + tileErr + ' proj=' + (map && map.getProjection ? JSON.stringify(map.getProjection()) : '?'));
     } catch (e) { console.log('QF diag failed ' + e); }
   }
-  let startTries = 0;
+  let startTries = 0, renders = 0, tilesOk = 0, tileErr = 0;
   function startMap() {
   // A WebView can load the page before it has been laid out (0x0); creating
   // the map then gives a zero-size canvas that never draws. Wait for a size.
@@ -269,6 +270,9 @@ window.QF = (function () {
     document.getElementById('map').classList.add('space');
     styleKey = [opts.style, opts.key, maptilerFailed].join('|');
     if (!STATIC) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.on('render', () => { renders++; });
+    map.on('data', e => { if (e.dataType === 'source' && e.tile) tilesOk++; });
+    map.on('error', e => { if (e && e.tile) tileErr++; });
     map.on('style.load', () => { console.log('QF style loaded'); addOverlays(); refreshData(); });
     map.once('load', () => console.log('QF map load; webgl=' + (map.painter && map.painter.context && map.painter.context.gl ? map.painter.context.gl.constructor.name : '?')));
     map.on('error', e => {
@@ -322,6 +326,7 @@ window.QF = (function () {
   });
   setTimeout(() => diag('5s'), 5000);
   setTimeout(() => diag('15s'), 15000);
+  setTimeout(() => diag('35s'), 35000);
 
   setLegend();
 
