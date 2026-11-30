@@ -42,7 +42,7 @@ object Parse {
                     updated = p.dbl("updated")?.toLong() ?: time,
                     lat = lat, lon = lon, depth = depth, mag = p.dbl("mag"),
                     magType = p.str("magType") ?: "", place = p.str("place") ?: "",
-                    status = p.str("status") ?: "automatic",
+                    status = (p.str("status") ?: "automatic").lowercase(),
                     url = p.str("url") ?: "https://earthquake.usgs.gov/earthquakes/eventpage/$sid",
                     ids = ids, tsunami = (p.int("tsunami") ?: 0) != 0, alert = p.str("alert"),
                     felt = p.int("felt"), mmi = p.dbl("mmi"), sig = p.int("sig"),

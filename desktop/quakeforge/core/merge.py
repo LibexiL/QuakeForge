@@ -47,7 +47,7 @@ def diff_solutions(old: Solution, new: Solution, now: int) -> list[Revision]:
         rev("location", f"Epicenter moved {moved:.0f} km")
     if old.depth is not None and new.depth is not None and abs(old.depth - new.depth) >= 3.0:
         rev("depth", f"Depth {old.depth:.0f} → {new.depth:.0f} km")
-    if old.status != new.status and "deleted" not in (old.status, new.status):
+    if old.status.lower() != new.status.lower() and "deleted" not in (old.status, new.status):
         rev("status", f"Status {old.status} → {new.status}")
     if old.source == new.source == "USGS":
         if (old.alert or None) != (new.alert or None):

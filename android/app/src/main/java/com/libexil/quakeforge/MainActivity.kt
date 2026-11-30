@@ -53,15 +53,17 @@ import com.libexil.quakeforge.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     private val openKey = mutableStateOf<String?>(null)
+    private val startTab = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Repo.init(this)
         openKey.value = intent?.getStringExtra(Notifier.EXTRA_KEY)
+        startTab.value = intent?.getStringExtra("qf_tab")
         setContent {
             val s by Repo.prefs.state.collectAsStateWithLifecycle()
-            QuakeTheme(s.theme, s.dynamicColor) { AppRoot(openKey) }
+            QuakeTheme(s.theme, s.dynamicColor) { AppRoot(openKey, startTab) }
         }
         if (Repo.prefs.value.monitorBackground) MonitorService.start(this)
         Watchdog.schedule(this)
@@ -92,7 +94,7 @@ private fun NavHostController.goTab(route: String) = navigate(route) {
 }
 
 @Composable
-fun AppRoot(openKey: MutableState<String?>) {
+fun AppRoot(openKey: MutableState<String?>, startTab: MutableState<String?>) {
     val nav = rememberNavController()
     val ctx = LocalContext.current
     val backStack by nav.currentBackStackEntryAsState()
@@ -106,6 +108,10 @@ fun AppRoot(openKey: MutableState<String?>) {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         else if (!Repo.prefs.value.onboarded) Repo.prefs.update { it.copy(onboarded = true) }
+    }
+    val tab = startTab.value
+    LaunchedEffect(tab) {
+        if (tab == "map" || tab == "settings") { startTab.value = null; nav.goTab(tab) }
     }
     val pending = openKey.value
     LaunchedEffect(pending) {

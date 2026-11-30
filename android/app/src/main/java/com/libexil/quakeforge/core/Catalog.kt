@@ -25,7 +25,7 @@ fun diffSolutions(old: Solution, new: Solution, now: Long): List<Revision> {
     if (moved >= 3.0) rev("location", String.format(Locale.US, "Epicenter moved %.0f km", moved))
     if (old.depth != null && new.depth != null && abs(old.depth - new.depth) >= 3.0)
         rev("depth", String.format(Locale.US, "Depth %.0f → %.0f km", old.depth, new.depth))
-    if (old.status != new.status && old.status != "deleted" && new.status != "deleted")
+    if (!old.status.equals(new.status, ignoreCase = true) && old.status != "deleted" && new.status != "deleted")
         rev("status", "Status ${old.status} → ${new.status}")
     if (old.source == "USGS" && new.source == "USGS") {
         if (old.alert != new.alert) rev("alert", "PAGER alert ${old.alert ?: "none"} → ${new.alert ?: "none"}")

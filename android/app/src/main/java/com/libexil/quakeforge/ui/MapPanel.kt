@@ -5,7 +5,9 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -121,6 +123,12 @@ fun QuakeMap(
                     Log.w(TAG, "Map renderer gone (crash=${detail.didCrash()}); recreating")
                     Handler(Looper.getMainLooper()).post { generation++ }
                     return true   // never take the app down with it
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                    Log.i("QF.MapJS", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                    return true
                 }
             }
             addJavascriptInterface(MapBridge(onSelectState, ready), "Android")

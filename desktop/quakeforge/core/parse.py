@@ -80,7 +80,7 @@ def parse_usgs_feature(f: dict) -> Optional[Solution]:
             mag=_f(p.get("mag")),
             mag_type=str(p.get("magType") or ""),
             place=str(p.get("place") or ""),
-            status=str(p.get("status") or "automatic"),
+            status=str(p.get("status") or "automatic").lower(),
             url=str(p.get("url") or f"https://earthquake.usgs.gov/earthquakes/eventpage/{sid}"),
             ids=ids,
             tsunami=bool(_i(p.get("tsunami")) or 0),

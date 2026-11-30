@@ -17,7 +17,8 @@
   .maplibregl-popup-content { background: rgba(20,24,31,.95); color: #fff; padding: 6px 9px; border-radius: 6px; }
   .maplibregl-popup-tip { display: none; }
   .static .maplibregl-ctrl-bottom-left, .static .qf-legend { display: none; }
-  #err { color: #ccc; padding: 24px; text-align: center; display: none; }
+  #err { position: absolute; left: 8px; right: 8px; top: 40%; color: #ddd; padding: 12px; text-align: center;
+         display: none; z-index: 5; background: rgba(20,24,31,.9); border-radius: 8px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -25,6 +26,16 @@
 <div id="legend" class="qf-legend"></div>
 <div id="note" class="qf-note"></div>
 <div id="err">The map needs WebGL, which isn't available on this device.</div>
+<script>
+  // surface any failure on the page itself (and in the native log) instead of a silent black map
+  function qfShowError(msg) {
+    var e = document.getElementById('err');
+    if (e) { e.style.display = 'block'; e.textContent = 'Map error: ' + msg; }
+    try { console.error('QF map error: ' + msg); } catch (x) {}
+  }
+  window.addEventListener('error', function (ev) { qfShowError((ev.message || 'script error') + ' @' + (ev.filename || '') + ':' + (ev.lineno || '')); });
+  window.addEventListener('unhandledrejection', function (ev) { qfShowError('promise: ' + (ev.reason && (ev.reason.message || ev.reason))); });
+</script>
 <script src="maplibre-gl.js"></script>
 <script src="plates.js"></script>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
@@ -234,9 +245,11 @@ window.QF = (function () {
     document.getElementById('map').classList.add('space');
     styleKey = [opts.style, opts.key, maptilerFailed].join('|');
     if (!STATIC) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-    map.on('style.load', () => { addOverlays(); refreshData(); });
+    map.on('style.load', () => { console.log('QF style loaded'); addOverlays(); refreshData(); });
+    map.once('load', () => console.log('QF map load; webgl=' + (map.painter && map.painter.context && map.painter.context.gl ? map.painter.context.gl.constructor.name : '?')));
     map.on('error', e => {
       const msg = String((e && e.error && (e.error.message || e.error.status)) || '');
+      console.error('maplibre error: ' + msg + ' ' + ((e && e.sourceId) || ''));
       if (usingMaptiler && !maptilerFailed && /401|403|Unauthorized|Forbidden|Failed to fetch|key/i.test(msg)) {
         maptilerFailed = true;
         note('MapTiler key was rejected – using the free Esri map instead.');
@@ -272,8 +285,7 @@ window.QF = (function () {
     map.once('load', connectNative);
     setTimeout(connectNative, 4000);   // don't wait forever if the basemap can't load (offline)
   } catch (err) {
-    document.getElementById('map').style.display = 'none';
-    document.getElementById('err').style.display = 'block';
+    qfShowError('could not start the map (WebGL?): ' + (err && err.message ? err.message : err));
     setTimeout(connectNative, 0);
   }
   setLegend();
