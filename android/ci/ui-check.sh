@@ -57,6 +57,12 @@ expect "back returns to map" 'quakes · past'
 tap_text "Quakes";   expect "Quakes after map/details/back" 'text="Showing [0-9]'
 
 adb exec-out screencap -p > final.png
+echo "================ why the app process exited (if it did) ================"
+adb shell dumpsys activity exit-info $PKG | grep -E "reason=|description=|timestamp=|importance=" | head -24
+echo "================ crash buffer ================"
+adb logcat -b crash -d | tail -60
+echo "================ process deaths ================"
+adb logcat -d -v brief | grep -E "ActivityManager.*(quakeforge|Killing|died)|lowmemorykiller|lmkd.*kill|Fatal signal" | tail -20
 echo "================ QuakeForge log ================"
 adb logcat -d -v brief | grep -E "QF\.|AndroidRuntime: (FATAL|java)|FATAL" | grep -v "MapJS.*diag" | tail -40
 echo "================ RESULT: $FAILS failure(s) ================"
