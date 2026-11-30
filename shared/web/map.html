@@ -234,16 +234,27 @@ window.QF = (function () {
   function diag(tag) {
     try {
       const c = map && map.getCanvas();
-      console.log('QF diag ' + tag + ': view=' + innerWidth + 'x' + innerHeight + ' dpr=' + devicePixelRatio +
+      const el = document.getElementById('map');
+      console.log('QF diag ' + tag + ': view=' + innerWidth + 'x' + innerHeight + ' el=' + el.clientWidth + 'x' + el.clientHeight +
+        ' vis=' + document.visibilityState + ' dpr=' + devicePixelRatio +
         ' canvas=' + (c ? c.width + 'x' + c.height : '-') + ' loaded=' + (map ? map.loaded() : '-') +
         ' zoom=' + (map ? map.getZoom().toFixed(2) : '-') + ' layers=' + (map && map.getStyle() ? map.getStyle().layers.length : '-'));
     } catch (e) { console.log('QF diag failed ' + e); }
   }
+  let startTries = 0;
   function startMap() {
   // A WebView can load the page before it has been laid out (0x0); creating
   // the map then gives a zero-size canvas that never draws. Wait for a size.
   const el = document.getElementById('map');
-  if (el.clientWidth < 2 || el.clientHeight < 2) { requestAnimationFrame(startMap); return; }
+  startTries++;
+  if ((el.clientWidth < 2 || el.clientHeight < 2) && startTries < 40) {
+    if (startTries % 10 === 1) console.log('QF waiting for size: map=' + el.clientWidth + 'x' + el.clientHeight +
+      ' body=' + document.body.clientWidth + 'x' + document.body.clientHeight + ' view=' + innerWidth + 'x' + innerHeight +
+      ' vis=' + document.visibilityState);
+    setTimeout(startMap, 50);   // timers keep running even when animation frames are throttled
+    return;
+  }
+  if (el.clientHeight < 2) { el.style.height = Math.max(innerHeight, 200) + 'px'; }
   try {
     const lat = parseFloat(params.get('lat')), lon = parseFloat(params.get('lon'));
     const hasFocus = !isNaN(lat) && !isNaN(lon);
@@ -304,7 +315,11 @@ window.QF = (function () {
   diag('created');
   }
   startMap();
-  window.addEventListener('resize', () => { if (map) { map.resize(); map.triggerRepaint(); } });
+  window.addEventListener('resize', () => {
+    const el = document.getElementById('map');
+    if (el.style.height) el.style.height = '';      // undo the fallback once real layout exists
+    if (map) { map.resize(); map.triggerRepaint(); }
+  });
   setTimeout(() => diag('5s'), 5000);
   setTimeout(() => diag('15s'), 15000);
 
