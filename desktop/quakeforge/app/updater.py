@@ -8,35 +8,18 @@ import logging
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from .. import __version__
+from ..core.release import RELEASES_PAGE, UpdateInfo, is_newer, parse_release  # noqa: F401
 from .net import UA, set_header
 from .settings import data_dir
 
 log = logging.getLogger(__name__)
 API = "https://api.github.com/repos/LibexiL/QuakeForge/releases/latest"
-RELEASES_PAGE = "https://github.com/LibexiL/QuakeForge/releases/latest"
-
-
-def parse_version(v: str) -> tuple:
-    out = []
-    for part in v.strip().lstrip("vV").replace("-", ".").replace("+", ".").split("."):
-        try:
-            out.append(int(part))
-        except ValueError:
-            out.append(0)
-    while len(out) < 3:
-        out.append(0)
-    return tuple(out)
-
-
-def is_newer(remote: str, local: str) -> bool:
-    return parse_version(remote) > parse_version(local)
 
 
 def can_self_install() -> bool:
@@ -45,34 +28,6 @@ def can_self_install() -> bool:
         return False
     exe = Path(sys.executable).resolve()
     return (exe.parent / "unins000.exe").exists()
-
-
-@dataclass
-class UpdateInfo:
-    version: str
-    notes: str
-    page_url: str
-    asset_url: str = ""
-    asset_name: str = ""
-    size: int = 0
-    sha256: str = ""
-
-
-def parse_release(doc: dict) -> UpdateInfo | None:
-    tag = str(doc.get("tag_name") or "").lstrip("vV")
-    if not tag or doc.get("draft") or doc.get("prerelease"):
-        return None
-    info = UpdateInfo(version=tag, notes=str(doc.get("body") or ""),
-                      page_url=str(doc.get("html_url") or RELEASES_PAGE))
-    for a in doc.get("assets") or []:
-        name = str(a.get("name") or "")
-        if name.lower().startswith("quakeforge-setup") and name.lower().endswith(".exe"):
-            info.asset_url = str(a.get("browser_download_url") or "")
-            info.asset_name = name
-            info.size = int(a.get("size") or 0)
-            dg = str(a.get("digest") or "")
-            info.sha256 = dg.split(":", 1)[1].lower() if dg.startswith("sha256:") else ""
-    return info
 
 
 class Updater(QObject):

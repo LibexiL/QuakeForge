@@ -1,4 +1,4 @@
-from quakeforge.app.updater import is_newer, parse_release
+from quakeforge.core.release import is_newer, parse_release
 
 
 def test_versions():
