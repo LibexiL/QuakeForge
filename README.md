@@ -1,0 +1,53 @@
+# QuakeForge
+
+Live earthquake monitoring and alerts for **Android** and **PC** (Windows and Linux).
+
+QuakeForge merges two real-time sources into one catalog:
+
+| Source | How | Latency |
+|---|---|---|
+| **USGS** GeoJSON feeds | polled every 15 s by default (5–120 s), using conditional requests | usually within about a minute of USGS publishing |
+| **EMSC** Seismic Portal | live WebSocket push, plus FDSN backfill after reconnects | seconds |
+
+When both sources report the same quake (matched within 25 s and 150 km), they're merged into a single event. USGS values are preferred once they arrive. Every change to magnitude, epicenter, depth, review status, PAGER level, tsunami flag or deletion is recorded in the event's **revision history**.
+
+## Features
+- **Alerts:** magnitude thresholds for anywhere in the world and within a radius of home, tsunami flag, USGS PAGER level, and re-alerts when a magnitude is revised by ± X
+- **Audio cues:** a distinct tone for each tier (minor, light, moderate, strong, major). Custom sounds per tier, spoken announcements (TTS), and a repeat setting for M7+
+- **Quiet hours:** alerts stay silent, but big quakes (configurable) still make noise
+- **Map:** age or magnitude colouring, tectonic plate boundaries, home radius, dark/light/streets/satellite/terrain styles
+- **Stability:** every network call has timeouts, backoff and auto-reconnect. Bad records are skipped. Cache writes are atomic. One bad message can't crash the app
+- **Desktop:** runs in the tray, starts with Windows, single instance, Windows toast notifications
+- **Android:** foreground monitoring service, boot start, a watchdog worker, per-tier notification channels (pick any ringtone), and a heads-up alarm channel for M7+
+
+## Install
+Grab the latest files from **[Releases](https://github.com/LibexiL/QuakeForge/releases)**.
+
+**Android tips (Samsung especially):** after installing, open *Settings → Allow background activity* in the app so One UI doesn't put it to sleep. Turn on *Keep CPU awake* if you want USGS polling to stay fast while the screen is off. The EMSC push feed works either way.
+
+## Build from source
+```bash
+# desktop
+cd desktop && pip install -r requirements.txt && python run.py
+python -m pytest -q          # core engine tests
+
+# android (JDK 17 + Android SDK)
+cd android && ./gradlew assembleDebug testDebugUnitTest
+```
+Tagging `vX.Y.Z` makes GitHub Actions build the signed APK, Windows installer, portable zip and Linux tarball, then publish a release.
+
+## Layout
+```
+desktop/quakeforge/core   pure-Python engine: parsing, merge/revisions, alert rules (unit-tested)
+desktop/quakeforge/app    PySide6 UI, network sources, sounds/TTS, tray
+android/app/.../core      Kotlin port of the same engine (unit-tested)
+android/app/.../data      repository, USGS poller, EMSC websocket, settings
+android/app/.../ui        Jetpack Compose screens (list, map, details, settings)
+```
+
+## Data & credits
+Earthquake data comes from the [USGS Earthquake Hazards Program](https://earthquake.usgs.gov) and the [EMSC](https://www.seismicportal.eu). Plate boundaries are from Bird (2003) via [fraxen/tectonicplates](https://github.com/fraxen/tectonicplates) (ODC-BY). Map tiles are © OpenStreetMap contributors, © CARTO and © Esri.
+
+**QuakeForge is not an official warning system.** For earthquake early warning and tsunami warnings, rely on your local authorities.
+
+**APK signing:** CI signs the APK with the key stored in the repository secrets `QF_KEYSTORE_B64` (a base64-encoded keystore with alias `quakeforge`) and `QF_KEYSTORE_PASSWORD`. If those secrets aren't set, CI uses a throwaway debug key, so you'll need to uninstall before installing the next build.

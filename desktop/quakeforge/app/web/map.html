@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #10141a; }
+  .leaflet-container { font: 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+  .qf-legend { background: rgba(20,24,31,.88); color: #e6e9ef; padding: 6px 9px; border-radius: 6px;
+               box-shadow: 0 1px 4px rgba(0,0,0,.4); line-height: 1.6; }
+  .qf-legend.light { background: rgba(255,255,255,.92); color: #222; }
+  .qf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+                 vertical-align: -1px; border: 1px solid rgba(0,0,0,.4); }
+  .qf-pulse { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+              border: 3px solid #ff3b30; box-sizing: border-box; animation: qfpulse 1.6s ease-out infinite;
+              pointer-events: none; }
+  @keyframes qfpulse { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(3.2); opacity: 0; } }
+  .leaflet-tooltip.qf-tip { background: rgba(20,24,31,.95); color: #fff; border: 0; border-radius: 5px; }
+  .leaflet-tooltip.qf-tip:before { display: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="leaflet.js"></script>
+<script src="plates.js"></script>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script>
+window.QF = (function () {
+  const TILES = {
+    dark: ['https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+           '&copy; OpenStreetMap contributors &copy; CARTO', 'abcd'],
+    light: ['https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+            '&copy; OpenStreetMap contributors &copy; CARTO', 'abcd'],
+    streets: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+              '&copy; OpenStreetMap contributors &copy; CARTO', 'abcd'],
+    satellite: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                'Tiles &copy; Esri', ''],
+    terrain: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+              'Tiles &copy; Esri', '']
+  };
+  const map = L.map('map', { preferCanvas: true, worldCopyJump: true, zoomControl: true,
+                             minZoom: 2, maxZoom: 14 }).setView([20, 0], 2);
+  const renderer = L.canvas({ padding: 0.5, tolerance: 4 });
+  let tileLayer = null, platesLayer = null, homeLayer = L.layerGroup().addTo(map);
+  const quakeLayer = L.layerGroup().addTo(map);
+  const pulseLayer = L.layerGroup().addTo(map);
+  const selLayer = L.layerGroup().addTo(map);
+  let opts = { style: 'dark', colorBy: 'age', plates: true, home: null, units: 'km' };
+  let events = [], byKey = {}, selected = null, bridge = null, legend = null;
+
+  function magColor(m) {
+    if (m == null) return '#8e8e93';
+    if (m < 2) return '#7aa6c2';
+    if (m < 3) return '#4caf50';
+    if (m < 4) return '#cddc39';
+    if (m < 5) return '#ffc107';
+    if (m < 6) return '#ff9800';
+    if (m < 7) return '#f44336';
+    return '#b040e0';
+  }
+  function ageColor(t) {
+    const a = Date.now() - t;
+    if (a < 3600e3) return '#ff3b30';
+    if (a < 86400e3) return '#ff9500';
+    return '#ffd60a';
+  }
+  function radius(m) { return Math.min(42, 2.5 + 1.25 * Math.pow(1.62, Math.max(0, m == null ? 0 : m))); }
+
+  function setTiles() {
+    const t = TILES[opts.style] || TILES.dark;
+    if (tileLayer) map.removeLayer(tileLayer);
+    tileLayer = L.tileLayer(t[0], { attribution: t[1], subdomains: t[2] || 'abc', maxZoom: 19,
+                                     detectRetina: true, crossOrigin: true });
+    tileLayer.addTo(map);
+    document.getElementById('map').style.background = (opts.style === 'light' || opts.style === 'streets') ? '#e8ecef' : '#10141a';
+  }
+  function setPlates() {
+    if (platesLayer) { map.removeLayer(platesLayer); platesLayer = null; }
+    if (opts.plates && window.PLATES) {
+      platesLayer = L.geoJSON(window.PLATES, { interactive: false,
+        style: { color: '#ff6b6b', weight: 1.2, opacity: 0.55 } }).addTo(map);
+      platesLayer.bringToBack();
+    }
+  }
+  function setHome() {
+    homeLayer.clearLayers();
+    if (!opts.home) return;
+    const [la, lo, rkm] = opts.home;
+    if (rkm) L.circle([la, lo], { radius: rkm * 1000, color: '#64d2ff', weight: 1, fill: true,
+                                   fillOpacity: 0.04, dashArray: '4 4', interactive: false }).addTo(homeLayer);
+    L.circleMarker([la, lo], { radius: 5, color: '#fff', weight: 2, fillColor: '#0a84ff', fillOpacity: 1,
+                               renderer }).bindTooltip('Home', { className: 'qf-tip' }).addTo(homeLayer);
+  }
+  function setLegend() {
+    if (legend) map.removeControl(legend);
+    legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = function () {
+      const d = L.DomUtil.create('div', 'qf-legend' + ((opts.style === 'light' || opts.style === 'streets') ? ' light' : ''));
+      if (opts.colorBy === 'magnitude') {
+        d.innerHTML = [['<2', 1], ['2', 2.5], ['3', 3.5], ['4', 4.5], ['5', 5.5], ['6', 6.5], ['7+', 7.5]]
+          .map(([l, m]) => `<i style="background:${magColor(m)}"></i>M${l}`).join('<br>');
+      } else {
+        d.innerHTML = `<i style="background:#ff3b30"></i>Past hour<br><i style="background:#ff9500"></i>Past day<br><i style="background:#ffd60a"></i>Past week`;
+      }
+      return d;
+    };
+    legend.addTo(map);
+  }
+  function fmtTip(e) {
+    const mins = Math.round((Date.now() - e.t) / 60000);
+    const ago = mins < 60 ? mins + ' min ago' : mins < 1440 ? Math.round(mins / 60) + ' h ago' : Math.round(mins / 1440) + ' d ago';
+    return `<b>M${e.m == null ? '?' : e.m.toFixed(1)}</b> ${escapeHtml(e.p)}<br>${ago}` +
+           (e.d != null ? ` · ${e.d.toFixed(0)} km deep` : '');
+  }
+  function escapeHtml(s) { return (s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function draw() {
+    quakeLayer.clearLayers();
+    pulseLayer.clearLayers();
+    byKey = {};
+    // biggest first so small quakes stay clickable on top
+    const sorted = events.slice().sort((a, b) => (b.m || 0) - (a.m || 0));
+    const now = Date.now();
+    for (const e of sorted) {
+      byKey[e.k] = e;
+      const col = opts.colorBy === 'magnitude' ? magColor(e.m) : ageColor(e.t);
+      const mk = L.circleMarker([e.la, e.lo], { renderer, radius: radius(e.m), color: 'rgba(0,0,0,.55)',
+        weight: 1, fillColor: col, fillOpacity: e.dl ? 0.15 : 0.72 });
+      mk.on('click', () => { select(e.k, false); if (bridge) bridge.select(e.k); });
+      mk.on('mouseover', () => { if (!mk.getTooltip()) mk.bindTooltip(fmtTip(e), { className: 'qf-tip' }); mk.openTooltip(); });
+      mk.addTo(quakeLayer);
+      if (now - e.t < 15 * 60e3 && (e.m || 0) >= 2.5 && !e.dl) {
+        L.marker([e.la, e.lo], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="qf-pulse"></div>', iconSize: [0, 0] }) }).addTo(pulseLayer);
+      }
+    }
+    drawSelection(false);
+  }
+  function drawSelection(fly) {
+    selLayer.clearLayers();
+    const e = selected && byKey[selected];
+    if (!e) return;
+    L.circleMarker([e.la, e.lo], { renderer, radius: radius(e.m) + 5, color: '#ffffff', weight: 2.5,
+                                   fill: false, interactive: false }).addTo(selLayer);
+    if (fly) {
+      const z = map.getZoom() < 4 ? 5 : map.getZoom();
+      map.flyTo([e.la, e.lo], z, { duration: 0.6 });
+    }
+  }
+  function select(k, fly) { selected = k; drawSelection(fly); }
+
+  setTiles(); setPlates(); setLegend();
+  setInterval(draw, 60e3); // keep age colours / pulses current
+
+  if (window.qt && window.qt.webChannelTransport) {
+    new QWebChannel(qt.webChannelTransport, function (ch) { bridge = ch.objects.bridge; bridge.ready(); });
+  }
+  return {
+    setEvents: function (list) { events = list || []; draw(); },
+    setOptions: function (o) {
+      const old = opts; opts = Object.assign({}, opts, o);
+      if (old.style !== opts.style) setTiles();
+      if (old.plates !== opts.plates || !platesLayer) setPlates();
+      setHome(); setLegend(); draw();
+    },
+    select: select,
+    fitAll: function () { map.setView([20, 0], 2); }
+  };
+})();
+</script>
+</body>
+</html>

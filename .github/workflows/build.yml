@@ -1,0 +1,155 @@
+name: Build & release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      code: ${{ steps.v.outputs.code }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.${GITHUB_RUN_NUMBER}"; fi
+          IFS=. read -r MA MI PA <<< "${V%%-*}"
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$(( ${MA:-0} * 10000 + ${MI:-0} * 100 + ${PA:-0} ))" >> "$GITHUB_OUTPUT"
+
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pytest
+      - run: python -m pytest -q
+        working-directory: desktop
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Load signing key from secrets (if configured)
+        env:
+          KS_B64: ${{ secrets.QF_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/qf.jks"
+            echo "QF_KEYSTORE=$RUNNER_TEMP/qf.jks" >> "$GITHUB_ENV"
+            echo "Signing with the QuakeForge release key"
+          else
+            echo "::warning::QF_KEYSTORE_B64 secret not set - APK is signed with a throwaway debug key"
+          fi
+      - name: Unit tests + release APK
+        working-directory: android
+        env:
+          QF_KEYSTORE_PASSWORD: ${{ secrets.QF_KEYSTORE_PASSWORD }}
+          QF_KEY_ALIAS: quakeforge
+          QF_KEY_PASSWORD: ${{ secrets.QF_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease \
+            -PqfVersionName=${{ needs.version.outputs.name }} -PqfVersionCode=${{ needs.version.outputs.code }}
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/QuakeForge-${{ needs.version.outputs.name }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: QuakeForge-*.apk
+
+  windows:
+    needs: [version, core-tests]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install
+        run: pip install -r desktop/requirements.txt pyinstaller
+      - name: Build exe
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          (Get-Content quakeforge/__init__.py) -replace '__version__ = ".*"', '__version__ = "${{ needs.version.outputs.name }}"' | Set-Content quakeforge/__init__.py
+          pyinstaller --noconfirm --windowed --name QuakeForge --icon assets/icon.ico `
+            --add-data "quakeforge/app/web:quakeforge/app/web" --exclude-module tkinter run.py
+          # drop non-English Chromium locales (~50 MB)
+          Get-ChildItem dist/QuakeForge/_internal/PySide6/translations -Recurse -File |
+            Where-Object { $_.Name -ne 'en-US.pak' -and $_.Name -notlike 'qt_en*' } | Remove-Item -Force
+      - name: Smoke test (starts, runs 15 s, exits cleanly)
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $env:QF_SELFTEST_MS = "15000"
+          $p = Start-Process dist/QuakeForge/QuakeForge.exe -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "app did not exit" }
+          Get-Content "$env:APPDATA/QuakeForge/logs/quakeforge.log" -Tail 40
+          if (Select-String -Path "$env:APPDATA/QuakeForge/logs/quakeforge.log" -Pattern "Unhandled exception|Startup failed" -Quiet) { throw "errors in log" }
+      - name: Installer + portable zip
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $env:QF_VERSION = "${{ needs.version.outputs.name }}"
+          & $iscc installer/quakeforge.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Compress-Archive -Path dist/QuakeForge -DestinationPath "dist-installer/QuakeForge-${{ needs.version.outputs.name }}-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: desktop/dist-installer/*
+
+  linux:
+    needs: [version, core-tests]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r desktop/requirements.txt pyinstaller
+      - name: Build
+        working-directory: desktop
+        run: |
+          sed -i 's/__version__ = ".*"/__version__ = "${{ needs.version.outputs.name }}"/' quakeforge/__init__.py
+          pyinstaller --noconfirm --windowed --name QuakeForge --add-data "quakeforge/app/web:quakeforge/app/web" --exclude-module tkinter run.py
+          find dist/QuakeForge/_internal/PySide6/Qt/translations -type f ! -name 'en-US.pak' ! -name 'qt_en*' -delete
+          cp assets/icon.png dist/QuakeForge/quakeforge.png
+          tar -C dist -czf "QuakeForge-${{ needs.version.outputs.name }}-linux-x86_64.tar.gz" QuakeForge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: desktop/QuakeForge-*.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, android, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: QuakeForge ${{ needs.version.outputs.name }}
+          body_path: RELEASE_NOTES.md
+          files: out/*

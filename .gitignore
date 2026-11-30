@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+desktop/build/
+desktop/dist/
+desktop/dist-installer/
+*.spec
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/
+*.iml
+.DS_Store
+android/signing/
+*.jks
+*.keystore

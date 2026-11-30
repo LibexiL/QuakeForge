@@ -1,0 +1,49 @@
+; Inno Setup script for the QuakeForge Windows installer (built by CI).
+#define MyAppVersion GetEnv("QF_VERSION")
+#if MyAppVersion == ""
+  #define MyAppVersion "0.0.0"
+#endif
+
+[Setup]
+AppId={{7C1B4D52-5E0B-4D6A-9B7F-3E2F5A1C9D41}
+AppName=QuakeForge
+AppVersion={#MyAppVersion}
+AppVerName=QuakeForge {#MyAppVersion}
+AppPublisher=LibexiL
+AppPublisherURL=https://github.com/LibexiL/QuakeForge
+DefaultDirName={localappdata}\Programs\QuakeForge
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\dist-installer
+OutputBaseFilename=QuakeForge-Setup-{#MyAppVersion}
+SetupIconFile=..\assets\icon.ico
+UninstallDisplayIcon={app}\QuakeForge.exe
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=force
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "autostart"; Description: "Start QuakeForge automatically when I sign in (recommended for alerts)"
+
+[Files]
+Source: "..\dist\QuakeForge\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
+
+[Icons]
+Name: "{autoprograms}\QuakeForge"; Filename: "{app}\QuakeForge.exe"
+Name: "{autodesktop}\QuakeForge"; Filename: "{app}\QuakeForge.exe"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "QuakeForge"; ValueData: """{app}\QuakeForge.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
+
+[Run]
+Filename: "{app}\QuakeForge.exe"; Description: "Launch QuakeForge"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{cmd}"; Parameters: "/C taskkill /IM QuakeForge.exe /F"; Flags: runhidden; RunOnceId: "KillQF"
