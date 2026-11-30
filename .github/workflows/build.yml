@@ -70,14 +70,14 @@ jobs:
           CLEAN=$(printf '%s' "$KS_B64" | tr -d ' \r\n\t')
           PW=$(printf '%s' "$KS_PW" | tr -d ' \r\n\t')
           echo "::add-mask::$PW"
-          echo "QF_KEYSTORE_B64 length after cleanup: ${#CLEAN} characters (expected 3500)"
+          echo "QF_KEYSTORE_B64 length after cleanup: ${#CLEAN} characters (expected 1424)"
           echo "QF_KEYSTORE_PASSWORD length after cleanup: ${#PW} characters (expected 24)"
           if ! printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/qf.jks" 2>/dev/null; then
             echo "::error::QF_KEYSTORE_B64 is not valid base64 - it was probably cut off. Re-copy the whole line."
             exit 1
           fi
           if ! keytool -list -keystore "$RUNNER_TEMP/qf.jks" -storepass "$PW" -alias quakeforge > /dev/null 2> "$RUNNER_TEMP/kt.err"; then
-            echo "::error::Keystore could not be opened ($(stat -c%s "$RUNNER_TEMP/qf.jks") bytes, expected 2624): $(head -c 200 "$RUNNER_TEMP/kt.err")"
+            echo "::error::Keystore could not be opened ($(stat -c%s "$RUNNER_TEMP/qf.jks") bytes, expected 1068): $(head -c 200 "$RUNNER_TEMP/kt.err")"
             exit 1
           fi
           {
