@@ -430,10 +430,46 @@ class SettingsDialog(QDialog):
         row.addStretch()
         f.addRow(row)
         v.addWidget(g)
+        g = QGroupBox("Your settings")
+        f = QFormLayout(g)
+        f.addRow(QLabel("Settings are kept across updates automatically. Export them to move to another PC "
+                        "or to keep a copy before reinstalling."))
+        row = QHBoxLayout()
+        exp = QPushButton("Export settings…")
+        exp.clicked.connect(self._export)
+        imp = QPushButton("Import settings…")
+        imp.clicked.connect(self._import)
+        row.addWidget(exp)
+        row.addWidget(imp)
+        row.addStretch()
+        f.addRow(row)
+        v.addWidget(g)
         v.addWidget(QLabel("Data: U.S. Geological Survey (earthquake.usgs.gov) and EMSC Seismic Portal "
                            "(seismicportal.eu). QuakeForge is not an official warning system."))
         v.addStretch()
         return w
+
+    def _export(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Export settings", "QuakeForge-settings.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            self.s.export_to(path)
+            QMessageBox.information(self, "Export settings", "Settings exported.")
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Export settings", f"Couldn't export: {e}")
+
+    def _import(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Import settings", "", "JSON (*.json);;All files (*)")
+        if not path:
+            return
+        try:
+            self.s.import_from(path)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Import settings", f"Couldn't import: {e}")
+            return
+        QMessageBox.information(self, "Import settings", "Settings imported and applied.")
+        self.done(2)   # tells the app to apply the imported settings (without reading this dialog's fields)
 
     # ------------------------------------------------------------- apply
     def accept(self) -> None:  # noqa: D401

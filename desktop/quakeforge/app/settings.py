@@ -108,9 +108,26 @@ class Settings:
     def path() -> Path:
         return data_dir() / "settings.json"
 
+    @staticmethod
+    def backup_path() -> Path:
+        return data_dir() / "settings.backup.json"
+
     @classmethod
     def load(cls) -> "Settings":
-        d = read_json(cls.path(), {})
+        """Settings live in the user's app-data folder, which installs and updates never touch.
+        A backup copy is restored automatically if the main file is ever missing or damaged."""
+        d = read_json(cls.path(), None)
+        if not isinstance(d, dict) or not d:
+            b = read_json(cls.backup_path(), None)
+            if isinstance(b, dict) and b:
+                log.warning("Settings file missing or damaged; restored from backup")
+                d = b
+            else:
+                d = {}
+        return cls.from_dict(d)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Settings":
         s = cls()
         if not isinstance(d, dict):
             return s
@@ -129,9 +146,31 @@ class Settings:
         s.usgs_interval_s = max(5, int(s.usgs_interval_s))
         return s
 
-    def save(self) -> None:
+    def to_dict(self) -> dict:
         self.alerts.units = self.units
+        d = asdict(self)
+        d["_app"] = "QuakeForge"
+        return d
+
+    def save(self) -> None:
         try:
-            atomic_write_json(self.path(), asdict(self))
+            d = self.to_dict()
+            atomic_write_json(self.path(), d)
+            atomic_write_json(self.backup_path(), d)
         except Exception:  # noqa: BLE001
             log.exception("Could not save settings")
+
+    def export_to(self, path: str) -> None:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(self.to_dict(), f, indent=2)
+
+    def import_from(self, path: str) -> None:
+        """Replaces every setting with the ones in an exported file (raises ValueError if invalid)."""
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict) or not ({"alerts", "theme", "units"} & set(d)):
+            raise ValueError("this isn't a QuakeForge settings file")
+        new = Settings.from_dict(d)
+        for f_ in fields(Settings):
+            setattr(self, f_.name, getattr(new, f_.name))
+        self.save()

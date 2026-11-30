@@ -261,7 +261,16 @@ class MainWindow(QMainWindow):
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.web = None
             return lbl
+        from PySide6.QtWebEngineCore import QWebEnginePage
+
+        class LoggingPage(QWebEnginePage):
+            """Sends the map page's console output to the QuakeForge log."""
+            def javaScriptConsoleMessage(self, level, message, line, source):  # noqa: N802
+                log.info("map js [%s] %s (line %s)", getattr(level, "name", level), message, line)
+
         view = QWebEngineView()
+        view.setPage(LoggingPage(view))
+        view.page().loadFinished.connect(lambda ok: log.info("map page loaded: %s (%s)", ok, WEB_DIR))
         st = view.settings()
         st.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
         st.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
@@ -272,6 +281,36 @@ class MainWindow(QMainWindow):
         view.page().renderProcessTerminated.connect(self._on_map_crash)
         self.web = view
         return view
+
+    def map_pixel_report(self) -> str:
+        """Self-test helper: what is actually on screen where the map is."""
+        try:
+            from PySide6.QtGui import QGuiApplication
+            if self.web is None:
+                return "no map widget"
+            scr = QGuiApplication.primaryScreen()
+            img = scr.grabWindow(0).toImage()
+            tl = self.web.mapToGlobal(self.web.rect().topLeft())
+            w, h = self.web.width(), self.web.height()
+            dpr = scr.devicePixelRatio()
+            cols = {}
+            black = total = 0
+            for j in range(12):
+                for i in range(16):
+                    x = int((tl.x() + (i + 0.5) * w / 16) * dpr)
+                    y = int((tl.y() + (j + 0.5) * h / 12) * dpr)
+                    if not (0 <= x < img.width() and 0 <= y < img.height()):
+                        continue
+                    c = img.pixelColor(x, y)
+                    total += 1
+                    if max(c.red(), c.green(), c.blue()) < 12:
+                        black += 1
+                    key = (c.red() // 32 * 32, c.green() // 32 * 32, c.blue() // 32 * 32)
+                    cols[key] = cols.get(key, 0) + 1
+            top = sorted(cols.items(), key=lambda kv: -kv[1])[:5]
+            return f"map {w}x{h}: black {black}/{total}; colours {top}"
+        except Exception as e:  # noqa: BLE001
+            return f"pixel report failed: {e}"
 
     def _on_map_crash(self, *args) -> None:
         log.error("Map renderer terminated %s; reloading", args)

@@ -16,7 +16,7 @@
              color: #fff; padding: 5px 10px; border-radius: 6px; z-index: 3; display: none; max-width: 90%; text-align: center; }
   .maplibregl-popup-content { background: rgba(20,24,31,.95); color: #fff; padding: 6px 9px; border-radius: 6px; }
   .maplibregl-popup-tip { display: none; }
-  .static .maplibregl-ctrl-bottom-left, .static .qf-legend { display: none; }
+  .static .maplibregl-ctrl-bottom-left, .static .qf-legend, .mobile .qf-legend { display: none; }
   #err { position: absolute; left: 8px; right: 8px; top: 40%; color: #ddd; padding: 12px; text-align: center;
          display: none; z-index: 5; background: rgba(20,24,31,.9); border-radius: 8px; font-size: 13px; }
 </style>
@@ -44,7 +44,9 @@ window.QF = (function () {
   'use strict';
   const params = new URLSearchParams(location.search);
   const STATIC = params.get('static') === '1';
+  const MOBILE = params.get('mobile') === '1';   // the Android app draws its own legend/controls
   if (STATIC) document.body.classList.add('static');
+  if (MOBILE) document.body.classList.add('mobile');
 
   // ---------------------------------------------------------------- basemaps
   // Esri services need no API key. MapTiler styles are used when a key is set.
@@ -273,12 +275,12 @@ window.QF = (function () {
       center: hasFocus ? [lon, lat] : [-30, 20],
       zoom: parseFloat(params.get('zoom')) || (hasFocus ? 4 : 1.3),
       minZoom: 0, maxZoom: 16, maxPitch: 70,
-      interactive: !STATIC, attributionControl: { compact: true },
+      interactive: !STATIC, attributionControl: MOBILE ? false : { compact: true },
       renderWorldCopies: true, fadeDuration: 150
     });
     document.getElementById('map').classList.add('space');
     styleKey = [opts.style, opts.key, maptilerFailed].join('|');
-    if (!STATIC) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    if (!STATIC && !MOBILE) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     map.on('render', () => { renders++; if (probe) { probe = false; samplePixel(); } });
     ['mousedown', 'touchstart', 'wheel', 'dragstart'].forEach(ev =>
       map.on(ev, e => { if (!e || e.originalEvent) lastInteraction = Date.now(); }));

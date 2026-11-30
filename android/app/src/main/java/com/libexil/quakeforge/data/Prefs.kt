@@ -59,6 +59,8 @@ data class AppSettings(
 /** Settings persisted as one JSON blob in SharedPreferences, exposed as a StateFlow. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("quakeforge", Context.MODE_PRIVATE)
+    // Settings survive app updates (same signing key). A second copy guards against a damaged prefs file.
+    private val backup = java.io.File(context.filesDir, "settings.backup.json")
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
     val value: AppSettings get() = _state.value
@@ -68,12 +70,33 @@ class Prefs(context: Context) {
         val n = f(_state.value)
         val fixed = n.copy(rules = n.rules.copy(units = n.units))
         _state.value = fixed
-        sp.edit().putString("settings", toJson(fixed).toString()).apply()
+        val json = toJson(fixed).toString()
+        sp.edit().putString("settings", json).apply()
+        try {
+            val tmp = java.io.File(backup.parentFile, backup.name + ".tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(backup)) { backup.delete(); tmp.renameTo(backup) }
+        } catch (_: Exception) {}
     }
 
     private fun load(): AppSettings {
-        val raw = sp.getString("settings", null) ?: return AppSettings()
-        return try { fromJson(JSONObject(raw)) } catch (_: Exception) { AppSettings() }
+        val raw = sp.getString("settings", null)
+        if (raw != null) {
+            try { return fromJson(JSONObject(raw)) } catch (_: Exception) {}
+        }
+        return try {
+            if (backup.exists()) fromJson(JSONObject(backup.readText())) else AppSettings()
+        } catch (_: Exception) { AppSettings() }
+    }
+
+    fun exportJson(): String = toJson(value).put("_app", "QuakeForge").toString(2)
+
+    /** Replaces all settings with an exported file's contents. Throws if it isn't a QuakeForge file. */
+    fun importJson(text: String) {
+        val o = JSONObject(text)
+        require(o.has("rules") || o.has("theme") || o.has("units")) { "not a QuakeForge settings file" }
+        val imported = fromJson(o).copy(onboarded = true)
+        update { imported }
     }
 
     companion object {

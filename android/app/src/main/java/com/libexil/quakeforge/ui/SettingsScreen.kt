@@ -236,6 +236,7 @@ fun SettingsScreen() {
                     upd { it.copy(retentionDays = v.toInt()) }
                 }
             }
+            item { SettingsBackupRow(ctx) }
             item { ActionRow("Clear cached earthquakes", "Reloads everything from the sources") { Repo.clearCache() } }
             item {
                 Text(
@@ -281,6 +282,35 @@ private fun PermissionCard(ctx: Context, tick: Int) {
                 }
             }) { Text("Allow background activity") }
         }
+    }
+}
+
+@Composable
+private fun SettingsBackupRow(ctx: Context) {
+    var msg by remember { mutableStateOf<String?>(null) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) msg = try {
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(Repo.prefs.exportJson().toByteArray()) }
+            "Settings exported."
+        } catch (e: Exception) { "Couldn't export: ${e.message}" }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) msg = try {
+            val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: error("empty file")
+            Repo.prefs.importJson(text)
+            MonitorService.sync(ctx)
+            "Settings imported and applied."
+        } catch (e: Exception) { "Couldn't import: ${e.message}" }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Your settings", fontSize = 16.sp)
+        Text("Kept across updates automatically. Export a copy to move to a new phone or before reinstalling.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            OutlinedButton(onClick = { exporter.launch("QuakeForge-settings.json") }) { Text("Export") }
+            OutlinedButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("Import") }
+        }
+        msg?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
     }
 }
 

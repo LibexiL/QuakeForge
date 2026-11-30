@@ -99,6 +99,7 @@ fun QuakeMap(
     initialZoom: Double = 1.3,
     interactive: Boolean = true,
     track: TrackRequest? = null,
+    resetSeq: Int = 0,
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -138,6 +139,7 @@ fun QuakeMap(
             }
             addJavascriptInterface(MapBridge(onSelectState, ready), "Android")
             val q = StringBuilder("https://appassets.androidplatform.net/assets/map.html?zoom=$initialZoom")
+            q.append("&mobile=1")
             if (!interactive) q.append("&static=1")
             if (focus != null) q.append("&lat=${focus.lat}&lon=${focus.lon}")
             loadUrl(q.toString())
@@ -188,6 +190,9 @@ fun QuakeMap(
             delay(settings.trackReturnS * 1000L + 2500)
             web.evaluateJavascript("QF.overview($respect)", null)
         }
+    }
+    LaunchedEffect(web, isReady, resetSeq) {
+        if (isReady && resetSeq > 0) web.evaluateJavascript("QF.fitAll()", null)
     }
     LaunchedEffect(web, isReady, focus?.key) {
         if (isReady && focus != null && interactive) {

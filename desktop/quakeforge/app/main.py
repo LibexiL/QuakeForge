@@ -347,6 +347,14 @@ def main() -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("LibexiL.QuakeForge")
         except Exception:  # noqa: BLE001
             pass
+    # The globe needs WebGL. Chromium refuses it on blocklisted drivers and no longer
+    # falls back to software rendering on its own; allow both so the map always draws.
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    for f in ("--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"):
+        if f not in flags:
+            flags += " " + f
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags.strip()
+    log.info("Chromium flags: %s", os.environ["QTWEBENGINE_CHROMIUM_FLAGS"])
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     app.setApplicationName("QuakeForge")
@@ -380,5 +388,7 @@ def main() -> int:
     server.newConnection.connect(on_conn)
 
     if "--selftest" in sys.argv:
-        QTimer.singleShot(int(os.environ.get("QF_SELFTEST_MS", "4000")), app.quit)
+        ms = int(os.environ.get("QF_SELFTEST_MS", "4000"))
+        QTimer.singleShot(max(1000, ms - 1500), lambda: log.info("SELFTEST %s", ctl.win.map_pixel_report()))
+        QTimer.singleShot(ms, app.quit)
     return app.exec()

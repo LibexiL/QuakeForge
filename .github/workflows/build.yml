@@ -129,15 +129,15 @@ jobs:
           # drop non-English Chromium locales (~50 MB)
           Get-ChildItem dist/QuakeForge/_internal/PySide6/translations -Recurse -File |
             Where-Object { $_.Name -ne 'en-US.pak' -and $_.Name -notlike 'qt_en*' } | Remove-Item -Force
-      - name: Smoke test (starts, runs 15 s, exits cleanly)
+      - name: Smoke test (starts, loads live data, renders the map, exits cleanly)
         working-directory: desktop
         shell: pwsh
         run: |
-          $env:QF_SELFTEST_MS = "15000"
+          $env:QF_SELFTEST_MS = "45000"
           $p = Start-Process dist/QuakeForge/QuakeForge.exe -ArgumentList "--selftest" -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "app did not exit" }
-          Get-Content "$env:APPDATA/QuakeForge/logs/quakeforge.log" -Tail 40
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "app did not exit" }
           $log = "$env:APPDATA/QuakeForge/logs/quakeforge.log"
+          Get-Content $log | Select-String -Pattern "map js|map page|SELFTEST|USGS week|EMSC|ERROR|WARNING|Unhandled" | Select-Object -First 80
           if (Select-String -Path $log -Pattern "Unhandled exception|Startup failed|fetch failed" -Quiet) { throw "errors in log" }
           if (-not (Select-String -Path $log -Pattern "USGS week: \d+ events" -Quiet)) { throw "no USGS data loaded" }
       - name: Installer + portable zip

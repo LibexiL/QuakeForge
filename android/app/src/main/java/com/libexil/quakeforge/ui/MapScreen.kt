@@ -1,6 +1,14 @@
 package com.libexil.quakeforge.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,40 +62,62 @@ fun MapScreen(initialKey: String?, onOpen: (String) -> Unit) {
         if (System.currentTimeMillis() - t.at < 3 * 60_000) selected = t.key
     }
 
+    var resetSeq by remember { mutableIntStateOf(0) }
+    val chip = Modifier.background(Color(0xCC14181F), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
+
     Box(Modifier.fillMaxSize()) {
         QuakeMap(Modifier.fillMaxSize(), shown, s, selected, { selected = it }, focus = focus,
-            initialZoom = if (focus != null) 4.0 else 1.3, track = activeTrack)
-        if (s.trackEnabled) {
-            Text(
-                "🎯 Auto-track M${fmtMag(s.trackMinMag)}+",
-                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (sel != null) 100.dp else 10.dp)
-                    .background(Color(0xCC14181F), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-                color = Color.White, fontSize = 12.sp,
-            )
+            initialZoom = if (focus != null) 4.0 else 1.3, track = activeTrack, resetSeq = resetSeq)
+
+        // top: legend on the left, count + "whole globe" button on the right (all below the status bar)
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top,
+        ) {
+            Legend(s.colorBy, Modifier)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${shown.size} quakes · ${when (s.listWindow) { "hour" -> "past hour"; "week" -> "past week"; else -> "past day" }}" +
+                        if (s.listMinMag >= 0) " · M${fmtMag(s.listMinMag)}+" else "",
+                    chip, color = Color.White, fontSize = 12.sp,
+                )
+                SmallFloatingActionButton(onClick = { resetSeq++ }, containerColor = Color(0xE614181F), contentColor = Color.White) {
+                    Icon(Icons.Filled.Public, "Show the whole globe")
+                }
+            }
         }
-        Legend(s.colorBy, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp))
-        Text(
-            "${shown.size} quakes · ${when (s.listWindow) { "hour" -> "past hour"; "week" -> "past week"; else -> "past day" }}" +
-                if (s.listMinMag >= 0) " · M${s.listMinMag}+" else "",
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(10.dp)
-                .background(Color(0xCC14181F), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-            color = Color.White, fontSize = 12.sp,
-        )
-        if (sel != null) {
-            Card(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp).clickable { onOpen(sel.key) }) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MagBadge(sel.mag, 52.dp, sel.deleted)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(sel.place, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${Fmt.time(sel.time, s)} · ${Fmt.ago(sel.time)}", fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val d = Fmt.distanceFromHome(sel, s)
-                        Text(listOfNotNull(sel.depth?.let { "${Geo.fmtDistance(it, s.units)} deep" },
-                            d?.let { "${Geo.fmtDistance(it, s.units)} from home" }).joinToString(" · "),
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        // bottom: auto-track + attribution row, then the selected quake card (stacked, never overlapping)
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                if (s.trackEnabled) Text("🎯 Auto-track M${fmtMag(s.trackMinMag)}+", chip, color = Color.White, fontSize = 12.sp)
+                else Spacer(Modifier.width(1.dp))
+                Text(
+                    if (s.mapKey.isNotBlank()) "© MapTiler © OpenStreetMap" else "© Esri, HERE, Garmin, OSM",
+                    Modifier.background(Color(0x9914181F), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = Color(0xFFCCCCCC), fontSize = 10.sp,
+                )
+            }
+            if (sel != null) {
+                Card(Modifier.fillMaxWidth().clickable { onOpen(sel.key) }) {
+                    Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MagBadge(sel.mag, 52.dp, sel.deleted)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(sel.place, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${Fmt.time(sel.time, s)} · ${Fmt.ago(sel.time)}", fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            val d = Fmt.distanceFromHome(sel, s)
+                            Text(listOfNotNull(sel.depth?.let { "${Geo.fmtDistance(it, s.units)} deep" },
+                                d?.let { "${Geo.fmtDistance(it, s.units)} from home" }).joinToString(" · "),
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        TextButton(onClick = { onOpen(sel.key) }) { Text("Details") }
+                        IconButton(onClick = { selected = null }) { Icon(Icons.Filled.Close, "Close") }
                     }
-                    TextButton(onClick = { onOpen(sel.key) }) { Text("Details") }
                 }
             }
         }
