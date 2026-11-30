@@ -9,7 +9,7 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QByteArray, QObject, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from .. import __version__
@@ -27,6 +27,28 @@ DAY_MS = 86_400_000
 
 def now_ms() -> int:
     return int(time.time() * 1000)
+
+
+def get_header(reply: QNetworkReply, name: str) -> bytes:
+    """rawHeader() takes str, bytes or QByteArray depending on the PySide6
+    version; try each so a binding change can never break data loading."""
+    for arg in (name, name.encode(), QByteArray(name.encode())):
+        try:
+            v = reply.rawHeader(arg)
+            return bytes(v) if v else b""
+        except TypeError:
+            continue
+    return b""
+
+
+def set_header(req: QNetworkRequest, name: str, value: bytes) -> None:
+    for k, v in ((name.encode(), value), (QByteArray(name.encode()), QByteArray(value)),
+                 (name, value.decode("latin-1"))):
+        try:
+            req.setRawHeader(k, v)
+            return
+        except TypeError:
+            continue
 
 
 class _Feed:
@@ -94,11 +116,11 @@ class UsgsPoller(QObject):
             return
         f.busy = True
         req = QNetworkRequest(QUrl(f.url))
-        req.setRawHeader(b"User-Agent", UA.encode())
+        set_header(req, "User-Agent", UA.encode())
         if f.etag:
-            req.setRawHeader(b"If-None-Match", f.etag)
+            set_header(req, "If-None-Match", f.etag)
         if f.last_modified:
-            req.setRawHeader(b"If-Modified-Since", f.last_modified)
+            set_header(req, "If-Modified-Since", f.last_modified)
         req.setTransferTimeout(25_000)
         reply = self.nam.get(req)
         reply.finished.connect(lambda r=reply, f=f: self._done(f, r))
@@ -117,11 +139,13 @@ class UsgsPoller(QObject):
             data = bytes(reply.readAll())
             doc = json.loads(data)
             sols, generated = parse_usgs_collection(doc)
-            et = reply.rawHeader(b"ETag")
-            lm = reply.rawHeader(b"Last-Modified")
-            f.etag = bytes(et) if et else b""
-            f.last_modified = bytes(lm) if lm else b""
+            try:
+                f.etag = get_header(reply, "ETag")
+                f.last_modified = get_header(reply, "Last-Modified")
+            except Exception:  # noqa: BLE001 - caching headers are optional
+                f.etag = f.last_modified = b""
             f.fails = 0
+            (log.info if f.name != "hour" else log.debug)("USGS %s: %d events", f.name, len(sols))
             self.last_ok = now_ms()
             self.status.emit(True, f"USGS {f.name}: {len(sols)} events")
             self.batch.emit(f.name, sols, generated, f.window_ms)
@@ -223,6 +247,7 @@ class EmscStream(QObject):
         self.fails = 0
         self._touch()
         self.status.emit(True, "EMSC live")
+        log.info("EMSC websocket connected")
         if self.disconnected_at:
             self._backfill(self.disconnected_at - 10 * 60_000)
             self.disconnected_at = 0
@@ -269,7 +294,7 @@ class EmscStream(QObject):
         start = datetime.fromtimestamp(since_ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         url = QUrl(f"{EMSC_FDSN}?format=json&limit=2500&orderby=time&start={start}")
         req = QNetworkRequest(url)
-        req.setRawHeader(b"User-Agent", UA.encode())
+        set_header(req, "User-Agent", UA.encode())
         req.setTransferTimeout(40_000)
         reply = self.nam.get(req)
         reply.finished.connect(lambda r=reply: self._backfill_done(r))
@@ -282,6 +307,7 @@ class EmscStream(QObject):
             if reply.error() != QNetworkReply.NetworkError.NoError:
                 raise RuntimeError(reply.errorString())
             sols = parse_emsc_collection(json.loads(bytes(reply.readAll())))
+            log.info("EMSC backfill: %d events", len(sols))
             if sols:
                 self.backfill.emit(sols)
         except Exception as e:  # noqa: BLE001

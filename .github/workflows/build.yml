@@ -102,7 +102,9 @@ jobs:
           $p = Start-Process dist/QuakeForge/QuakeForge.exe -ArgumentList "--selftest" -PassThru
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "app did not exit" }
           Get-Content "$env:APPDATA/QuakeForge/logs/quakeforge.log" -Tail 40
-          if (Select-String -Path "$env:APPDATA/QuakeForge/logs/quakeforge.log" -Pattern "Unhandled exception|Startup failed" -Quiet) { throw "errors in log" }
+          $log = "$env:APPDATA/QuakeForge/logs/quakeforge.log"
+          if (Select-String -Path $log -Pattern "Unhandled exception|Startup failed|fetch failed" -Quiet) { throw "errors in log" }
+          if (-not (Select-String -Path $log -Pattern "USGS week: \d+ events" -Quiet)) { throw "no USGS data loaded" }
       - name: Installer + portable zip
         working-directory: desktop
         shell: pwsh
