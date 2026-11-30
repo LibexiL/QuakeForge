@@ -23,7 +23,16 @@ from .net import now_ms
 from .settings import Settings
 
 log = logging.getLogger(__name__)
-WEB_DIR = Path(__file__).resolve().parent / "web"
+def _web_dir() -> Path:
+    """Bundled builds ship the shared map in app/web; source checkouts use ../shared/web."""
+    here = Path(__file__).resolve().parent
+    for d in (here / "web", here.parents[2] / "shared" / "web"):
+        if (d / "map.html").exists():
+            return d
+    return here / "web"
+
+
+WEB_DIR = _web_dir()
 
 
 class MapBridge(QObject):
@@ -32,7 +41,8 @@ class MapBridge(QObject):
 
     @Slot(str)
     def select(self, key: str) -> None:
-        self.selected.emit(key)
+        if key:
+            self.selected.emit(key)
 
     @Slot()
     def ready(self) -> None:
@@ -265,7 +275,7 @@ class MainWindow(QMainWindow):
         if a.home_lat is not None and a.home_lon is not None:
             home = [a.home_lat, a.home_lon, a.local_radius_km if a.local_enabled or self.s.near_me_only else 0]
         o = {"style": self.s.map_style, "colorBy": self.s.color_by, "plates": self.s.show_plates,
-             "home": home, "units": self.s.units}
+             "home": home, "units": self.s.units, "globe": self.s.globe, "key": self.s.map_key.strip()}
         self._js(f"QF.setOptions({json.dumps(o)})")
 
     def schedule_map(self, delay_ms: int = 400) -> None:

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+  html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #000; overflow: hidden; }
+  body { font: 12px/1.4 "Segoe UI", Roboto, system-ui, sans-serif; }
+  #map.space { background: radial-gradient(ellipse at center, #0b1020 0%, #02030a 70%); }
+  .qf-legend { position: absolute; left: 8px; bottom: 26px; background: rgba(20,24,31,.85); color: #e6e9ef;
+               padding: 6px 9px; border-radius: 6px; line-height: 1.6; pointer-events: none; z-index: 2; }
+  .qf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+                 vertical-align: -1px; border: 1px solid rgba(0,0,0,.4); }
+  .qf-note { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(192,57,43,.92);
+             color: #fff; padding: 5px 10px; border-radius: 6px; z-index: 3; display: none; max-width: 90%; text-align: center; }
+  .maplibregl-popup-content { background: rgba(20,24,31,.95); color: #fff; padding: 6px 9px; border-radius: 6px; }
+  .maplibregl-popup-tip { display: none; }
+  .static .maplibregl-ctrl-bottom-left, .static .qf-legend { display: none; }
+  #err { color: #ccc; padding: 24px; text-align: center; display: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="legend" class="qf-legend"></div>
+<div id="note" class="qf-note"></div>
+<div id="err">The map needs WebGL, which isn't available on this device.</div>
+<script src="maplibre-gl.js"></script>
+<script src="plates.js"></script>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script>
+window.QF = (function () {
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  const STATIC = params.get('static') === '1';
+  if (STATIC) document.body.classList.add('static');
+
+  // ---------------------------------------------------------------- basemaps
+  // Esri services need no API key. MapTiler styles are used when a key is set.
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const ESRI_STYLES = {
+    dark:      { bg: '#191a1a', layers: [['Canvas/World_Dark_Gray_Base', 16], ['Canvas/World_Dark_Gray_Reference', 16]] },
+    light:     { bg: '#e8e8e6', layers: [['Canvas/World_Light_Gray_Base', 16], ['Canvas/World_Light_Gray_Reference', 16]] },
+    streets:   { bg: '#e8e4d8', layers: [['World_Street_Map', 19]] },
+    satellite: { bg: '#0a1520', layers: [['World_Imagery', 19], ['Reference/World_Boundaries_and_Places', 19]] },
+    terrain:   { bg: '#dfe6d6', layers: [['World_Topo_Map', 19]] }
+  };
+  const MAPTILER_IDS = { dark: 'dataviz-dark', light: 'dataviz', streets: 'streets-v2', satellite: 'hybrid', terrain: 'outdoor-v2' };
+
+  let opts = { style: 'dark', key: '', globe: true, colorBy: 'age', plates: true, home: null, units: 'km' };
+  let events = [], selected = null, bridge = null, map = null, popup = null;
+  let usingMaptiler = false, maptilerFailed = false, styleKey = '';
+
+  function esriStyle(name) {
+    const s = ESRI_STYLES[name] || ESRI_STYLES.dark;
+    const sources = {}, layers = [{ id: 'bg', type: 'background', paint: { 'background-color': s.bg } }];
+    s.layers.forEach(([svc, maxz], i) => {
+      sources['esri' + i] = { type: 'raster', tileSize: 256, maxzoom: maxz,
+        tiles: [ESRI + svc + '/MapServer/tile/{z}/{y}/{x}'],
+        attribution: i === 0 ? 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors' : '' };
+      layers.push({ id: 'esri' + i, type: 'raster', source: 'esri' + i });
+    });
+    return { version: 8, sources, layers };
+  }
+
+  function buildStyle() {
+    usingMaptiler = !!(opts.key && !maptilerFailed);
+    if (usingMaptiler) {
+      return 'https://api.maptiler.com/maps/' + (MAPTILER_IDS[opts.style] || MAPTILER_IDS.dark) +
+             '/style.json?key=' + encodeURIComponent(opts.key);
+    }
+    return esriStyle(opts.style);
+  }
+
+  // ------------------------------------------------------------- colours
+  function magColor(m) {
+    if (m == null) return '#8e8e93';
+    if (m < 2) return '#7aa6c2'; if (m < 3) return '#4caf50'; if (m < 4) return '#cddc39';
+    if (m < 5) return '#ffc107'; if (m < 6) return '#ff9800'; if (m < 7) return '#f44336';
+    return '#b040e0';
+  }
+  function ageColor(t) {
+    const a = Date.now() - t;
+    return a < 3600e3 ? '#ff3b30' : a < 86400e3 ? '#ff9500' : '#ffd60a';
+  }
+  function radius(m) { return Math.min(40, 2.5 + 1.25 * Math.pow(1.62, Math.max(0, m == null ? 0 : m))); }
+
+  function quakeGeoJSON() {
+    const now = Date.now();
+    return { type: 'FeatureCollection', features: events.map(e => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [e.lo, e.la] },
+      properties: { k: e.k, m: e.m == null ? 0 : e.m, s: -(e.m == null ? 0 : e.m), r: radius(e.m),
+                    c: opts.colorBy === 'magnitude' ? magColor(e.m) : ageColor(e.t),
+                    o: e.dl ? 0.18 : 0.78, f: (!e.dl && now - e.t < 15 * 60e3 && (e.m || 0) >= 2.5) ? 1 : 0 }
+    })) };
+  }
+
+  function circlePolygon(lat, lon, km) {
+    const R = 6371.0088, d = km / R, la1 = lat * Math.PI / 180, lo1 = lon * Math.PI / 180, ring = [];
+    for (let i = 0; i <= 96; i++) {
+      const b = 2 * Math.PI * i / 96;
+      const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
+      const lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2));
+      ring.push([((lo2 * 180 / Math.PI + 540) % 360) - 180, la2 * 180 / Math.PI]);
+    }
+    return ring;
+  }
+  function homeGeoJSON() {
+    const f = [];
+    if (opts.home) {
+      const [la, lo, rkm] = opts.home;
+      if (rkm) f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [circlePolygon(la, lo, rkm)] }, properties: { kind: 'ring' } });
+      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lo, la] }, properties: { kind: 'pt' } });
+    }
+    return { type: 'FeatureCollection', features: f };
+  }
+
+  // ---------------------------------------------------------- overlays
+  function addOverlays() {
+    if (!map) return;
+    try {
+      if (opts.globe) map.setProjection({ type: 'globe' });
+      else map.setProjection({ type: 'mercator' });
+    } catch (e) { /* older engines: stay flat */ }
+    try {
+      map.setSky({ 'sky-color': '#000000', 'horizon-color': '#1b2a4a', 'fog-color': '#0a0f1f',
+                   'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] });
+    } catch (e) {}
+    const gone = id => !map.getLayer(id);
+    if (!map.getSource('plates')) map.addSource('plates', { type: 'geojson', data: window.PLATES || { type: 'FeatureCollection', features: [] } });
+    if (!map.getSource('home')) map.addSource('home', { type: 'geojson', data: homeGeoJSON() });
+    if (!map.getSource('quakes')) map.addSource('quakes', { type: 'geojson', data: quakeGeoJSON() });
+    if (gone('plates')) map.addLayer({ id: 'plates', type: 'line', source: 'plates',
+      layout: { visibility: opts.plates ? 'visible' : 'none' },
+      paint: { 'line-color': '#ff6b6b', 'line-width': 1.2, 'line-opacity': 0.6 } });
+    if (gone('home-fill')) map.addLayer({ id: 'home-fill', type: 'fill', source: 'home', filter: ['==', ['get', 'kind'], 'ring'],
+      paint: { 'fill-color': '#64d2ff', 'fill-opacity': 0.05 } });
+    if (gone('home-line')) map.addLayer({ id: 'home-line', type: 'line', source: 'home', filter: ['==', ['get', 'kind'], 'ring'],
+      paint: { 'line-color': '#64d2ff', 'line-width': 1.4, 'line-opacity': 0.75, 'line-dasharray': [3, 3] } });
+    if (gone('quakes')) map.addLayer({ id: 'quakes', type: 'circle', source: 'quakes',
+      layout: { 'circle-sort-key': ['get', 's'] },
+      paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'o'],
+               'circle-stroke-color': 'rgba(0,0,0,0.55)', 'circle-stroke-width': 1,
+               'circle-pitch-alignment': 'map' } });
+    if (gone('fresh')) map.addLayer({ id: 'fresh', type: 'circle', source: 'quakes', filter: ['==', ['get', 'f'], 1],
+      paint: { 'circle-radius': ['+', ['get', 'r'], 5], 'circle-color': 'rgba(0,0,0,0)',
+               'circle-stroke-color': '#ff3b30', 'circle-stroke-width': 2.5, 'circle-pitch-alignment': 'map' } });
+    if (gone('sel')) map.addLayer({ id: 'sel', type: 'circle', source: 'quakes', filter: ['==', ['get', 'k'], selected || ''],
+      paint: { 'circle-radius': ['+', ['get', 'r'], 6], 'circle-color': 'rgba(0,0,0,0)',
+               'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5, 'circle-pitch-alignment': 'map' } });
+    if (gone('home-pt')) map.addLayer({ id: 'home-pt', type: 'circle', source: 'home', filter: ['==', ['get', 'kind'], 'pt'],
+      paint: { 'circle-radius': 6, 'circle-color': '#0a84ff', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  }
+
+  function refreshData() {
+    if (!map) return;
+    const q = map.getSource('quakes'); if (q) q.setData(quakeGeoJSON());
+    const h = map.getSource('home'); if (h) h.setData(homeGeoJSON());
+    if (map.getLayer('sel')) map.setFilter('sel', ['==', ['get', 'k'], selected || '']);
+    if (map.getLayer('plates')) map.setLayoutProperty('plates', 'visibility', opts.plates ? 'visible' : 'none');
+  }
+
+  function setLegend() {
+    const d = document.getElementById('legend');
+    if (opts.colorBy === 'magnitude') {
+      d.innerHTML = [['<2', 1], ['2', 2.5], ['3', 3.5], ['4', 4.5], ['5', 5.5], ['6', 6.5], ['7+', 7.5]]
+        .map(([l, m]) => `<i style="background:${magColor(m)}"></i>M${l}`).join('<br>');
+    } else {
+      d.innerHTML = '<i style="background:#ff3b30"></i>Past hour<br><i style="background:#ff9500"></i>Past day<br><i style="background:#ffd60a"></i>Past week';
+    }
+  }
+
+  function note(text) {
+    const n = document.getElementById('note');
+    n.textContent = text; n.style.display = text ? 'block' : 'none';
+    if (text) setTimeout(() => { n.style.display = 'none'; }, 8000);
+  }
+
+  function applyStyle() {
+    const key = [opts.style, opts.key, maptilerFailed].join('|');
+    if (key === styleKey) { addOverlays(); return; }
+    styleKey = key;
+    map.setStyle(buildStyle(), { diff: false });
+  }
+
+  function escapeHtml(s) { return (s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function tipHtml(k) {
+    const e = events.find(x => x.k === k); if (!e) return '';
+    const mins = Math.round((Date.now() - e.t) / 60000);
+    const ago = mins < 60 ? mins + ' min ago' : mins < 1440 ? Math.round(mins / 60) + ' h ago' : Math.round(mins / 1440) + ' d ago';
+    return `<b>M${e.m == null ? '?' : e.m.toFixed(1)}</b> ${escapeHtml(e.p)}<br>${ago}` + (e.d != null ? ` · ${e.d.toFixed(0)} km deep` : '');
+  }
+
+  function pick(point) {
+    const pad = ('ontouchstart' in window) ? 16 : 6;
+    const feats = map.queryRenderedFeatures([[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]], { layers: ['quakes'] });
+    let best = null, bestD = 1e9;
+    for (const f of feats) {
+      const p = map.project(f.geometry.coordinates);
+      const d = Math.hypot(p.x - point.x, p.y - point.y) - f.properties.r * 0.3;
+      if (d < bestD) { bestD = d; best = f.properties.k; }
+    }
+    return best;
+  }
+
+  let connected = false;
+  function connectNative() {
+    if (connected) return;
+    connected = true;
+    if (window.Android) {
+      bridge = { select: k => window.Android.select(k || ''), ready: () => window.Android.ready() };
+      bridge.ready();
+    } else if (window.qt && window.qt.webChannelTransport && window.QWebChannel) {
+      new QWebChannel(qt.webChannelTransport, ch => {
+        const b = ch.objects.bridge;
+        bridge = { select: k => b.select(k || ''), ready: () => b.ready() };
+        bridge.ready();
+      });
+    }
+  }
+
+  // --------------------------------------------------------------- init
+  try {
+    const lat = parseFloat(params.get('lat')), lon = parseFloat(params.get('lon'));
+    const hasFocus = !isNaN(lat) && !isNaN(lon);
+    map = new maplibregl.Map({
+      container: 'map', style: buildStyle(),
+      center: hasFocus ? [lon, lat] : [-30, 20],
+      zoom: parseFloat(params.get('zoom')) || (hasFocus ? 4 : 1.3),
+      minZoom: 0, maxZoom: 16, maxPitch: 70,
+      interactive: !STATIC, attributionControl: { compact: true },
+      renderWorldCopies: true, fadeDuration: 150
+    });
+    document.getElementById('map').classList.add('space');
+    styleKey = [opts.style, opts.key, maptilerFailed].join('|');
+    if (!STATIC) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.on('style.load', () => { addOverlays(); refreshData(); });
+    map.on('error', e => {
+      const msg = String((e && e.error && (e.error.message || e.error.status)) || '');
+      if (usingMaptiler && !maptilerFailed && /401|403|Unauthorized|Forbidden|Failed to fetch|key/i.test(msg)) {
+        maptilerFailed = true;
+        note('MapTiler key was rejected – using the free Esri map instead.');
+        applyStyle();
+      }
+    });
+    if (!STATIC) {
+      map.on('click', e => {
+        const k = pick(e.point);
+        selected = k;
+        refreshData();
+        if (bridge) bridge.select(k);
+      });
+      popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+      map.on('mousemove', e => {
+        if (!map.getLayer('quakes')) return;
+        const k = pick(e.point);
+        map.getCanvas().style.cursor = k ? 'pointer' : '';
+        if (k) popup.setLngLat(e.lngLat).setHTML(tipHtml(k)).addTo(map); else popup.remove();
+      });
+      map.on('mouseout', () => popup && popup.remove());
+    }
+    // pulse new quakes
+    let t0 = 0;
+    setInterval(() => {
+      if (!map || !map.getLayer('fresh')) return;
+      t0 = (t0 + 1) % 30;
+      const k = t0 / 30;
+      map.setPaintProperty('fresh', 'circle-radius', ['+', ['get', 'r'], 4 + 14 * k]);
+      map.setPaintProperty('fresh', 'circle-stroke-opacity', 1 - k);
+    }, 60);
+    setInterval(refreshData, 60e3);   // keep age colours current
+    map.once('load', connectNative);
+    setTimeout(connectNative, 4000);   // don't wait forever if the basemap can't load (offline)
+  } catch (err) {
+    document.getElementById('map').style.display = 'none';
+    document.getElementById('err').style.display = 'block';
+    setTimeout(connectNative, 0);
+  }
+  setLegend();
+
+  return {
+    setEvents(list) { events = list || []; refreshData(); },
+    setOptions(o) {
+      const prevKey = opts.key;
+      opts = Object.assign({}, opts, o || {});
+      if (opts.key !== prevKey) maptilerFailed = false;
+      setLegend();
+      if (map) { applyStyle(); refreshData(); }
+    },
+    select(k, fly) {
+      selected = k || null;
+      refreshData();
+      const e = events.find(x => x.k === k);
+      if (e && fly && map) map.flyTo({ center: [e.lo, e.la], zoom: Math.max(map.getZoom(), 4), duration: 900, essential: true });
+    },
+    focus(lat, lon, zoom) { if (map) map.jumpTo({ center: [lon, lat], zoom: zoom || map.getZoom() }); },
+    fitAll() { if (map) map.flyTo({ center: [-30, 20], zoom: 1.3 }); }
+  };
+})();
+</script>
+</body>
+</html>

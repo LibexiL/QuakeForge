@@ -72,6 +72,8 @@ class Settings:
     map_style: str = "dark"             # dark | light | streets | satellite | terrain
     color_by: str = "age"               # age | magnitude
     show_plates: bool = True
+    globe: bool = True
+    map_key: str = ""                   # optional MapTiler API key
     list_window: str = "day"            # hour | day | week
     list_min_mag: float = 2.5
     near_me_only: bool = False

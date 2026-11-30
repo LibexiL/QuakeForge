@@ -190,7 +190,9 @@ fun SettingsScreen() {
                     s.mapStyle) { v -> upd { it.copy(mapStyle = v) } }
             }
             item { ChoiceRow("Color map dots by", listOf("age" to "Age (hour / day / week)", "magnitude" to "Magnitude"), s.colorBy) { v -> upd { it.copy(colorBy = v) } } }
+            item { SwitchRow("3D globe", "Turn off for a flat map", s.globe) { v -> upd { it.copy(globe = v) } } }
             item { SwitchRow("Tectonic plate boundaries", null, s.showPlates) { v -> upd { it.copy(showPlates = v) } } }
+            item { MapKeyEditor(s.mapKey) }
             item { SwitchRow("Show deleted events", "Events the source retracted as false detections", s.showDeleted) { v -> upd { it.copy(showDeleted = v) } } }
 
             item { SectionTitle("Data") }
@@ -243,6 +245,28 @@ private fun PermissionCard(ctx: Context, tick: Int) {
                     try { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {}
                 }
             }) { Text("Allow background activity") }
+        }
+    }
+}
+
+@Composable
+private fun MapKeyEditor(current: String) {
+    var key by remember(current) { mutableStateOf(current) }
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("MapTiler API key (optional)", fontSize = 16.sp)
+        Text("Without a key the free Esri map is used. A free MapTiler key unlocks MapTiler's map styles.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Paste key") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { upd { it.copy(mapKey = key.trim()) } }, enabled = key.trim() != current) { Text("Save key") }
+            TextButton(onClick = {
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cloud.maptiler.com/account/keys/"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {}
+            }) { Text("Get a free key") }
+            if (current.isNotEmpty()) TextButton(onClick = { key = ""; upd { it.copy(mapKey = "") } }) { Text("Remove") }
         }
     }
 }

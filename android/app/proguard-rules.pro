@@ -3,6 +3,8 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
-# osmdroid
--keep class org.osmdroid.** { *; }
--dontwarn org.osmdroid.**
+# WebView JavaScript bridge
+-keepclassmembers class com.libexil.quakeforge.ui.MapBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface

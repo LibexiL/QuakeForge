@@ -62,6 +62,9 @@ android {
     }
 
     testOptions { unitTests.isReturnDefaultValues = true }
+
+    // the MapLibre globe page is shared with the desktop app
+    sourceSets["main"].assets.srcDirs("src/main/assets", "../../shared/web")
 }
 
 kotlin {
@@ -84,7 +87,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("androidx.webkit:webkit:1.12.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

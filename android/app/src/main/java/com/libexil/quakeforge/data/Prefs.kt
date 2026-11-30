@@ -35,6 +35,8 @@ data class AppSettings(
     val mapStyle: String = "dark",          // dark | light | streets | satellite | terrain
     val colorBy: String = "age",            // age | magnitude
     val showPlates: Boolean = true,
+    val globe: Boolean = true,
+    val mapKey: String = "",                // optional MapTiler API key
     // list
     val listWindow: String = "day",         // hour | day | week
     val listMinMag: Double = 2.5,
@@ -85,6 +87,7 @@ class Prefs(context: Context) {
             put("startOnBoot", s.startOnBoot); put("theme", s.theme); put("dynamicColor", s.dynamicColor)
             put("units", s.units); put("timeUtc", s.timeUtc); put("clock24", s.clock24)
             put("mapStyle", s.mapStyle); put("colorBy", s.colorBy); put("showPlates", s.showPlates)
+            put("globe", s.globe); put("mapKey", s.mapKey)
             put("listWindow", s.listWindow); put("listMinMag", s.listMinMag); put("nearOnly", s.nearOnly)
             put("showDeleted", s.showDeleted); put("retentionDays", s.retentionDays); put("onboarded", s.onboarded)
         }
@@ -136,6 +139,8 @@ class Prefs(context: Context) {
                 mapStyle = o.optString("mapStyle", d.mapStyle),
                 colorBy = o.optString("colorBy", d.colorBy),
                 showPlates = o.optBoolean("showPlates", d.showPlates),
+                globe = o.optBoolean("globe", d.globe),
+                mapKey = o.optString("mapKey", d.mapKey),
                 listWindow = o.optString("listWindow", d.listWindow),
                 listMinMag = o.optDouble("listMinMag", d.listMinMag),
                 nearOnly = o.optBoolean("nearOnly", d.nearOnly),

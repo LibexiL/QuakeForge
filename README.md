@@ -15,7 +15,7 @@ When both sources report the same quake (matched within 25 s and 150 km), they'r
 - **Alerts:** magnitude thresholds for anywhere in the world and within a radius of home, tsunami flag, USGS PAGER level, and re-alerts when a magnitude is revised by ± X
 - **Audio cues:** a distinct tone for each tier (minor, light, moderate, strong, major). Custom sounds per tier, spoken announcements (TTS), and a repeat setting for M7+
 - **Quiet hours:** alerts stay silent, but big quakes (configurable) still make noise
-- **Map:** age or magnitude colouring, tectonic plate boundaries, home radius, dark/light/streets/satellite/terrain styles
+- **Map:** an interactive 3D globe (MapLibre GL, shared by both apps) that you can switch to a flat map. Colour quakes by age or magnitude, show tectonic plate boundaries and your home radius, and choose dark, light, streets, satellite or terrain styles. Esri basemaps need no API key. Add a free MapTiler key in Settings to unlock MapTiler's styles
 - **Stability:** every network call has timeouts, backoff and auto-reconnect. Bad records are skipped. Cache writes are atomic. One bad message can't crash the app
 - **Desktop:** runs in the tray, starts with Windows, single instance, Windows toast notifications
 - **Android:** foreground monitoring service, boot start, a watchdog worker, per-tier notification channels (pick any ringtone), and a heads-up alarm channel for M7+
@@ -40,13 +40,14 @@ cd android && ./gradlew assembleDebug testDebugUnitTest
 ```
 desktop/quakeforge/core   pure-Python engine: parsing, merge/revisions, alert rules (unit-tested)
 desktop/quakeforge/app    PySide6 UI, network sources, sounds/TTS, tray
+shared/web                the MapLibre globe page used by both apps
 android/app/.../core      Kotlin port of the same engine (unit-tested)
 android/app/.../data      repository, USGS poller, EMSC websocket, settings
 android/app/.../ui        Jetpack Compose screens (list, map, details, settings)
 ```
 
 ## Data & credits
-Earthquake data comes from the [USGS Earthquake Hazards Program](https://earthquake.usgs.gov) and the [EMSC](https://www.seismicportal.eu). Plate boundaries are from Bird (2003) via [fraxen/tectonicplates](https://github.com/fraxen/tectonicplates) (ODC-BY). Map tiles are © OpenStreetMap contributors, © CARTO and © Esri.
+Earthquake data comes from the [USGS Earthquake Hazards Program](https://earthquake.usgs.gov) and the [EMSC](https://www.seismicportal.eu). Plate boundaries are from Bird (2003) via [fraxen/tectonicplates](https://github.com/fraxen/tectonicplates) (ODC-BY). Map tiles are © Esri and partners, and © MapTiler / OpenStreetMap contributors when a key is set. The map engine is [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause).
 
 **QuakeForge is not an official warning system.** For earthquake early warning and tsunami warnings, rely on your local authorities.
 

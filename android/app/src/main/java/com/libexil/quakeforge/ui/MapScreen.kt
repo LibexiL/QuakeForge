@@ -48,7 +48,7 @@ fun MapScreen(initialKey: String?, onOpen: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         QuakeMap(Modifier.fillMaxSize(), shown, s, selected, { selected = it }, focus = focus,
-            initialZoom = if (focus != null) 5.0 else 2.0)
+            initialZoom = if (focus != null) 4.0 else 1.3)
         Legend(s.colorBy, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp))
         Text(
             "${shown.size} quakes · ${when (s.listWindow) { "hour" -> "past hour"; "week" -> "past week"; else -> "past day" }}" +

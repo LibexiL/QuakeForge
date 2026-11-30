@@ -108,7 +108,7 @@ fun DetailScreen(key: String, onBack: () -> Unit, onShowOnMap: (String) -> Unit)
             }
             item {
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp))) {
-                    QuakeMap(Modifier.fillMaxSize(), listOf(q), s, q.key, {}, focus = q, initialZoom = 6.0, interactive = false)
+                    QuakeMap(Modifier.fillMaxSize(), listOf(q), s, q.key, {}, focus = q, initialZoom = 4.0, interactive = false)
                     Box(Modifier.fillMaxSize().clickable { onShowOnMap(q.key) })
                 }
             }

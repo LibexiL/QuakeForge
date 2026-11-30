@@ -121,7 +121,7 @@ jobs:
         run: |
           (Get-Content quakeforge/__init__.py) -replace '__version__ = ".*"', '__version__ = "${{ needs.version.outputs.name }}"' | Set-Content quakeforge/__init__.py
           pyinstaller --noconfirm --windowed --name QuakeForge --icon assets/icon.ico `
-            --add-data "quakeforge/app/web:quakeforge/app/web" --exclude-module tkinter run.py
+            --add-data "../shared/web:quakeforge/app/web" --exclude-module tkinter run.py
           # drop non-English Chromium locales (~50 MB)
           Get-ChildItem dist/QuakeForge/_internal/PySide6/translations -Recurse -File |
             Where-Object { $_.Name -ne 'en-US.pak' -and $_.Name -notlike 'qt_en*' } | Remove-Item -Force
@@ -163,7 +163,7 @@ jobs:
         working-directory: desktop
         run: |
           sed -i 's/__version__ = ".*"/__version__ = "${{ needs.version.outputs.name }}"/' quakeforge/__init__.py
-          pyinstaller --noconfirm --windowed --name QuakeForge --add-data "quakeforge/app/web:quakeforge/app/web" --exclude-module tkinter run.py
+          pyinstaller --noconfirm --windowed --name QuakeForge --add-data "../shared/web:quakeforge/app/web" --exclude-module tkinter run.py
           find dist/QuakeForge/_internal/PySide6/Qt/translations -type f ! -name 'en-US.pak' ! -name 'qt_en*' -delete
           cp assets/icon.png dist/QuakeForge/quakeforge.png
           tar -C dist -czf "QuakeForge-${{ needs.version.outputs.name }}-linux-x86_64.tar.gz" QuakeForge
