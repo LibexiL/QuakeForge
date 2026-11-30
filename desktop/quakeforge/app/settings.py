@@ -63,7 +63,7 @@ class Settings:
     check_updates: bool = True
     auto_install_updates: bool = True
     # data
-    usgs_interval_s: int = 15
+    usgs_interval_s: int = 10
     emsc_enabled: bool = True
     retention_days: int = 7
     # display
@@ -103,6 +103,7 @@ class Settings:
     tts_voice: str = ""
     # alerts
     alerts: AlertRules = field(default_factory=AlertRules)
+    settings_version: int = 2
 
     @staticmethod
     def path() -> Path:
@@ -140,6 +141,11 @@ class Settings:
                         setattr(s.alerts, rk, rv)
             elif k in names:
                 setattr(s, k, v)
+        if int(d.get("settings_version", 1)) < 2:
+            # 1.0.x defaulted to checking every 15 s; the faster USGS live lane makes 10 s worthwhile
+            if s.usgs_interval_s == 15:
+                s.usgs_interval_s = 10
+            s.settings_version = 2
         for t in TIERS:
             s.tier_sounds.setdefault(t, "builtin")
         s.alerts.units = s.units

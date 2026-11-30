@@ -19,6 +19,9 @@ log = logging.getLogger(__name__)
 UA = f"QuakeForge/{__version__} (+https://github.com/LibexiL/QuakeForge)"
 
 USGS_BASE = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/"
+# The summary feeds are rebuilt about once a minute and cached; the FDSN event service reads
+# the live catalog, so asking it "what changed since last time" gets quakes up to a minute sooner.
+USGS_LIVE = "https://earthquake.usgs.gov/fdsnws/event/1/query"
 EMSC_WS = "wss://www.seismicportal.eu/standing_order/websocket"
 EMSC_FDSN = "https://www.seismicportal.eu/fdsnws/event/1/query"
 
@@ -71,8 +74,10 @@ class UsgsPoller(QObject):
     def __init__(self, interval_s: int, parent=None) -> None:
         super().__init__(parent)
         self.nam = QNetworkAccessManager(self)
+        self.live_since = 0
         self.feeds = {
-            "hour": _Feed("hour", "all_hour.geojson", interval_s, 3_600_000),
+            "live": _Feed("live", "", interval_s, 3_600_000),
+            "hour": _Feed("hour", "all_hour.geojson", 60, 3_600_000),
             "day": _Feed("day", "all_day.geojson", 120, DAY_MS),
             "week": _Feed("week", "all_week.geojson", 1800, 7 * DAY_MS),
         }
@@ -89,7 +94,8 @@ class UsgsPoller(QObject):
         # week first (history), then day, then the fast hourly loop
         self._fetch(self.feeds["week"])
         QTimer.singleShot(1500, lambda: self._fetch(self.feeds["day"]))
-        QTimer.singleShot(3000, lambda: self._fetch(self.feeds["hour"]))
+        QTimer.singleShot(2500, lambda: self._fetch(self.feeds["hour"]))
+        QTimer.singleShot(3500, lambda: self._fetch(self.feeds["live"]))
 
     def stop(self) -> None:
         self.running = False
@@ -97,10 +103,10 @@ class UsgsPoller(QObject):
             f.timer.stop()
 
     def set_interval(self, s: int) -> None:
-        self.feeds["hour"].interval_s = max(5, int(s))
+        self.feeds["live"].interval_s = max(5, int(s))
 
     def refresh_now(self) -> None:
-        for n in ("hour", "day"):
+        for n in ("live", "hour", "day"):
             f = self.feeds[n]
             f.timer.stop()
             self._fetch(f)
@@ -115,7 +121,12 @@ class UsgsPoller(QObject):
         if not self.running or f.busy:
             return
         f.busy = True
-        req = QNetworkRequest(QUrl(f.url))
+        url = f.url
+        if f.name == "live":
+            since = (self.live_since or now_ms() - 20 * 60_000) - 2 * 60_000   # overlap: never miss an update
+            iso = datetime.fromtimestamp(since / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+            url = f"{USGS_LIVE}?format=geojson&orderby=time&limit=1000&updatedafter={iso}"
+        req = QNetworkRequest(QUrl(url))
         set_header(req, "User-Agent", UA.encode())
         if f.etag:
             set_header(req, "If-None-Match", f.etag)
@@ -131,6 +142,12 @@ class UsgsPoller(QObject):
             code = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) or 0
             if reply.error() != QNetworkReply.NetworkError.NoError and code != 304:
                 raise RuntimeError(reply.errorString())
+            if code == 204 and f.name == "live":      # nothing changed
+                f.fails = 0
+                self.live_since = now_ms() - 30_000
+                self.last_ok = now_ms()
+                self.status.emit(True, "USGS up to date")
+                return
             if code == 304:
                 f.fails = 0
                 self.last_ok = now_ms()
@@ -139,6 +156,14 @@ class UsgsPoller(QObject):
             data = bytes(reply.readAll())
             doc = json.loads(data)
             sols, generated = parse_usgs_collection(doc)
+            if f.name == "live":
+                self.live_since = (generated or now_ms()) - 30_000
+                self.last_ok = now_ms()
+                f.fails = 0
+                if sols:
+                    log.debug("USGS live: %d updated events", len(sols))
+                    self.batch.emit(f.name, sols, generated, f.window_ms)
+                return
             try:
                 f.etag = get_header(reply, "ETag")
                 f.last_modified = get_header(reply, "Last-Modified")

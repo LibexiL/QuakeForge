@@ -199,7 +199,7 @@ fun SettingsScreen() {
                     s.fgIntervalS.toString()) { v -> upd { it.copy(fgIntervalS = v.toInt()) } }
             }
             item {
-                ChoiceRow("Check USGS in background", listOf(15, 30, 60, 120, 300).map { it.toString() to if (it < 60) "Every $it seconds" else "Every ${it / 60} min" },
+                ChoiceRow("Check USGS in background", listOf(10, 20, 30, 60, 120, 300).map { it.toString() to if (it < 60) "Every $it seconds" else "Every ${it / 60} min" },
                     s.bgIntervalS.toString()) { v -> upd { it.copy(bgIntervalS = v.toInt()) } }
             }
             item { SwitchRow("EMSC real-time push", "Instant worldwide detections over a live connection, merged with USGS", s.emscEnabled) { v -> upd { it.copy(emscEnabled = v) } } }

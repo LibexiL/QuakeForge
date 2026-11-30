@@ -79,11 +79,15 @@ class UsgsPoller(
     }
 
     val refresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    // "live" asks USGS's live catalog what changed since the last check: summary feeds are only
+    // rebuilt about once a minute (and cached), so this gets new quakes and revisions up to a minute sooner.
     private val feeds = listOf(
         Feed("week", "all_week.geojson", 7 * DAY) { 1800 },
         Feed("day", "all_day.geojson", DAY) { 120 },
-        Feed("hour", "all_hour.geojson", HOUR, hourInterval),
+        Feed("hour", "all_hour.geojson", HOUR) { 60 },
+        Feed("live", "", HOUR, hourInterval),
     )
+    @Volatile private var liveSince = 0L
 
     fun start(scope: CoroutineScope): Job = scope.launch {
         for ((i, f) in feeds.withIndex()) {
@@ -102,13 +106,21 @@ class UsgsPoller(
 
     suspend fun fetchOnce(name: String) { feeds.firstOrNull { it.name == name }?.let { fetch(it) } }
 
+    private fun liveUrl(): String {
+        val since = (if (liveSince > 0) liveSince else System.currentTimeMillis() - 20 * MINUTE) - 2 * MINUTE
+        val iso = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC).format(Instant.ofEpochMilli(since))
+        return "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&orderby=time&limit=1000&updatedafter=$iso"
+    }
+
     private suspend fun fetch(f: Feed) {
         try {
-            val rb = Request.Builder().url("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${f.file}")
+            val url = if (f.name == "live") liveUrl() else "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${f.file}"
+            val rb = Request.Builder().url(url)
             f.etag?.let { rb.header("If-None-Match", it) }
             f.lastModified?.let { rb.header("If-Modified-Since", it) }
             Net.client.newCall(rb.build()).await().use { resp ->
-                if (resp.code == 304) {
+                if (resp.code == 304 || (resp.code == 204 && f.name == "live")) {
+                    if (f.name == "live") liveSince = System.currentTimeMillis() - 30_000
                     f.fails = 0
                     onStatus(true, "up to date")
                     return
@@ -116,6 +128,13 @@ class UsgsPoller(
                 if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                 val body = resp.body?.string() ?: throw IOException("empty body")
                 val doc = Parse.usgsCollection(body)
+                if (f.name == "live") {
+                    liveSince = (doc.generated ?: System.currentTimeMillis()) - 30_000
+                    f.fails = 0
+                    onStatus(true, "live")
+                    if (doc.solutions.isNotEmpty()) onDoc(f.name, doc, f.windowMs)
+                    return
+                }
                 f.etag = resp.header("ETag")
                 f.lastModified = resp.header("Last-Modified")
                 f.fails = 0

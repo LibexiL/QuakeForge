@@ -158,7 +158,12 @@ fun AppRoot(openKey: MutableState<String?>, startTab: MutableState<String?>) {
                 // "show on map" goes to the one Map tab (never a second map screen stacked on top)
                 DetailScreen(k, onBack = { nav.popBackStack() }, onShowOnMap = { key ->
                     Repo.events.value.firstOrNull { it.key == key }?.let { MapUi.requestFocus(it) }
-                    nav.goTab("map")
+                    if (nav.previousBackStackEntry?.destination?.route == "map") nav.popBackStack()
+                    else nav.navigate("map") {
+                        // don't restore an old Map-tab history (it may still have a details page on top)
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = false }
+                        launchSingleTop = true
+                    }
                 })
             }
         }

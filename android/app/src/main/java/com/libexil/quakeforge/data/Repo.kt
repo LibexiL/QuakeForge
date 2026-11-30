@@ -247,6 +247,7 @@ object Repo {
     /** One-shot fetch used by the background watchdog when the service can't run. */
     suspend fun pollOnce() {
         val p = UsgsPoller({ f, d, w -> applyUsgs(f, d, w) }, { ok, m -> _usgs.value = SourceStatus(ok, m, if (ok) System.currentTimeMillis() else _usgs.value.lastOk) }, { 60 })
+        p.fetchOnce("live")
         p.fetchOnce("hour")
         _refreshing.value = false
         saveIfDirty()
@@ -277,8 +278,8 @@ object Repo {
     private fun publish(changes: List<Change>, now: Long) {
         if (changes.isEmpty()) return
         dirty = true
-        val urgent = changes.any { it.kind == "new" && now - it.event.time < 30 * 60_000L }
-        scheduleSnapshot(if (urgent) 0 else 250)
+        val urgent = changes.any { (it.kind == "new" || it.kind == "revised") && now - it.event.time < 6 * 3_600_000L }
+        scheduleSnapshot(if (urgent) 0 else 100)
         try {
             val s = prefs.value
             val r = s.rules

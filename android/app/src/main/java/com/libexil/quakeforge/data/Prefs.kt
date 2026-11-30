@@ -21,8 +21,8 @@ data class AppSettings(
     val ttsRate: Float = 1.0f,
     // monitoring
     val monitorBackground: Boolean = true,
-    val fgIntervalS: Int = 15,
-    val bgIntervalS: Int = 30,
+    val fgIntervalS: Int = 10,
+    val bgIntervalS: Int = 20,
     val emscEnabled: Boolean = true,
     val wakeLock: Boolean = false,
     val startOnBoot: Boolean = true,
@@ -117,7 +117,7 @@ class Prefs(context: Context) {
             put("ttsWhenSilent", s.ttsWhenSilent); put("ttsRate", s.ttsRate.toDouble())
             put("monitorBackground", s.monitorBackground); put("fgIntervalS", s.fgIntervalS)
             put("bgIntervalS", s.bgIntervalS); put("emscEnabled", s.emscEnabled); put("wakeLock", s.wakeLock)
-            put("startOnBoot", s.startOnBoot); put("theme", s.theme); put("dynamicColor", s.dynamicColor)
+            put("settingsVersion", 2); put("startOnBoot", s.startOnBoot); put("theme", s.theme); put("dynamicColor", s.dynamicColor)
             put("units", s.units); put("timeUtc", s.timeUtc); put("clock24", s.clock24)
             put("mapStyle", s.mapStyle); put("colorBy", s.colorBy); put("showPlates", s.showPlates)
             put("globe", s.globe); put("mapKey", s.mapKey)
@@ -153,6 +153,12 @@ class Prefs(context: Context) {
                 earthquakesOnly = r.optBoolean("earthquakesOnly", dr.earthquakesOnly),
                 units = units,
             )
+            // 1.0.x defaults were 15 s / 30 s; the USGS live lane makes faster checks worthwhile
+            val old = o.optInt("settingsVersion", 1) < 2
+            var fg = o.optInt("fgIntervalS", d.fgIntervalS)
+            var bg = o.optInt("bgIntervalS", d.bgIntervalS)
+            if (old && fg == 15) fg = d.fgIntervalS
+            if (old && bg == 30) bg = d.bgIntervalS
             return AppSettings(
                 rules = rules,
                 homeName = o.optString("homeName", d.homeName),
@@ -163,8 +169,8 @@ class Prefs(context: Context) {
                 ttsWhenSilent = o.optBoolean("ttsWhenSilent", d.ttsWhenSilent),
                 ttsRate = o.optDouble("ttsRate", d.ttsRate.toDouble()).toFloat(),
                 monitorBackground = o.optBoolean("monitorBackground", d.monitorBackground),
-                fgIntervalS = o.optInt("fgIntervalS", d.fgIntervalS).coerceAtLeast(5),
-                bgIntervalS = o.optInt("bgIntervalS", d.bgIntervalS).coerceAtLeast(10),
+                fgIntervalS = fg.coerceAtLeast(5),
+                bgIntervalS = bg.coerceAtLeast(10),
                 emscEnabled = o.optBoolean("emscEnabled", d.emscEnabled),
                 wakeLock = o.optBoolean("wakeLock", d.wakeLock),
                 startOnBoot = o.optBoolean("startOnBoot", d.startOnBoot),

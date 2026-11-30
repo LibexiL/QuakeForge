@@ -335,7 +335,7 @@ class MainWindow(QMainWindow):
              "home": home, "units": self.s.units, "globe": self.s.globe, "key": self.s.map_key.strip()}
         self._js(f"QF.setOptions({json.dumps(o)})")
 
-    def schedule_map(self, delay_ms: int = 400) -> None:
+    def schedule_map(self, delay_ms: int = 150) -> None:
         if not self.map_timer.isActive():
             self.map_timer.start(delay_ms)
 
