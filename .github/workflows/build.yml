@@ -100,6 +100,10 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease \
             -PqfVersionName=${{ needs.version.outputs.name }} -PqfVersionCode=${{ needs.version.outputs.code }}
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep -E "assets/(map.html|maplibre-gl.js|plates.js)"
+          for f in map.html maplibre-gl.js maplibre-gl.css plates.js; do
+            unzip -l app/build/outputs/apk/release/app-release.apk | grep -q "assets/$f" || { echo "::error::assets/$f missing from APK"; exit 1; }
+          done
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/QuakeForge-${{ needs.version.outputs.name }}.apk"
       - uses: actions/upload-artifact@v4
         with:
