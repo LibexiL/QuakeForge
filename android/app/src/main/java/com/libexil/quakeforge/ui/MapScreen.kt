@@ -44,6 +44,7 @@ import com.libexil.quakeforge.core.Geo
 import com.libexil.quakeforge.core.fmtMag
 import androidx.compose.runtime.LaunchedEffect
 import com.libexil.quakeforge.data.Repo
+import com.libexil.quakeforge.data.TrackRequest
 
 @Composable
 fun MapScreen(onOpen: (String) -> Unit) {
@@ -59,9 +60,14 @@ fun MapScreen(onOpen: (String) -> Unit) {
     val sel = selected?.let { k -> events.firstOrNull { it.key == k } }
     val track by Repo.track.collectAsStateWithLifecycle()
     val activeTrack = if (s.trackEnabled) track else null
+    var pendingTrack by remember { mutableStateOf<TrackRequest?>(null) }
     LaunchedEffect(activeTrack?.seq) {
         val t = activeTrack ?: return@LaunchedEffect
-        if (System.currentTimeMillis() - t.at < 3 * 60_000) selected = t.key
+        if (t.seq <= MapUi.handledTrackSeq) return@LaunchedEffect      // already acted on
+        MapUi.handledTrackSeq = t.seq
+        if (System.currentTimeMillis() - t.at > 3 * 60_000) return@LaunchedEffect
+        selected = t.key
+        pendingTrack = t
     }
 
     var resetSeq by remember { mutableIntStateOf(0) }
@@ -69,8 +75,8 @@ fun MapScreen(onOpen: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         QuakeMap(Modifier.fillMaxSize(), shown, s, selected, { selected = it },
-            track = activeTrack, resetSeq = resetSeq,
-            fly = focusReq, onFlyDone = { MapUi.focus.value = null })
+            track = pendingTrack, resetSeq = resetSeq,
+            fly = focusReq, onFlyDone = { MapUi.focus.value = null }, onTrackDone = { pendingTrack = null })
 
         // top: legend on the left, count + "whole globe" button on the right (all below the status bar)
         Row(

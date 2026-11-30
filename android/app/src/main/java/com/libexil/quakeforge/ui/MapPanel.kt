@@ -51,6 +51,7 @@ data class FocusRequest(val key: String, val lat: Double, val lon: Double, val s
 /** State shared by every visit to the Map tab (survives the screen being rebuilt). */
 object MapUi {
     @Volatile var camera: MapCamera? = null
+    @Volatile var handledTrackSeq = 0L   // each auto-track request is acted on exactly once
     val focus = kotlinx.coroutines.flow.MutableStateFlow<FocusRequest?>(null)
     private var seq = 0L
     fun requestFocus(q: QuakeUi) { focus.value = FocusRequest(q.key, q.lat, q.lon, ++seq) }
@@ -123,6 +124,7 @@ fun QuakeMap(
     resetSeq: Int = 0,
     fly: FocusRequest? = null,
     onFlyDone: () -> Unit = {},
+    onTrackDone: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -220,7 +222,6 @@ fun QuakeMap(
     LaunchedEffect(web, isReady, track?.seq) {
         val t = track ?: return@LaunchedEffect
         if (!isReady || !interactive) return@LaunchedEffect
-        if (System.currentTimeMillis() - t.at > 3 * 60_000) return@LaunchedEffect   // stale request
         delay(600)   // let the new quake reach the map first
         val respect = settings.trackRespectUser
         web.evaluateJavascript("QF.track(${JSONObject.quote(t.key)}, ${t.lat}, ${t.lon}, ${settings.trackZoom}, $respect)", null)
@@ -228,6 +229,7 @@ fun QuakeMap(
             delay(settings.trackReturnS * 1000L + 2500)
             web.evaluateJavascript("QF.overview($respect)", null)
         }
+        onTrackDone()
     }
     LaunchedEffect(web, isReady, resetSeq) {
         if (isReady && resetSeq > 0) web.evaluateJavascript("QF.fitAll()", null)
