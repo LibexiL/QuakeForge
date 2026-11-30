@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -104,6 +105,7 @@ fun QuakeMap(
 
     val web = remember(generation) {
         WebView(ctx).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.BLACK)
             val ws = this.settings      // WebView settings (not the app's AppSettings parameter)
             ws.javaScriptEnabled = true
@@ -140,12 +142,11 @@ fun QuakeMap(
     }
 
     DisposableEffect(web, lifecycle) {
+        // Only ever *resume* the WebView. Pausing it from a screen's lifecycle can leave it
+        // permanently not drawing (black) while its JavaScript keeps running.
         val obs = LifecycleEventObserver { _, ev ->
-            when (ev) {
-                Lifecycle.Event.ON_RESUME -> web.onResume()
-                Lifecycle.Event.ON_PAUSE -> web.onPause()
-                else -> {}
-            }
+            Log.i(TAG, "lifecycle $ev")
+            if (ev == Lifecycle.Event.ON_RESUME) web.onResume()
         }
         lifecycle.addObserver(obs)
         onDispose {
