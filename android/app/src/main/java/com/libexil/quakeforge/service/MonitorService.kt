@@ -20,6 +20,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.libexil.quakeforge.core.fmtMag
 import com.libexil.quakeforge.data.Repo
+import com.libexil.quakeforge.data.Updater
 import com.libexil.quakeforge.notify.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -154,6 +155,7 @@ class BootReceiver : BroadcastReceiver() {
 class Watchdog(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         Repo.init(applicationContext)
+        try { Updater.maybeCheck(applicationContext) } catch (_: Exception) {}
         if (!Repo.prefs.value.monitorBackground) return Result.success()
         if (!Repo.isRunning()) {
             if (!MonitorService.start(applicationContext)) {

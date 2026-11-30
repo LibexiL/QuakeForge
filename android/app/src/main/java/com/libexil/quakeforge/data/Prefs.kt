@@ -44,6 +44,7 @@ data class AppSettings(
     val showDeleted: Boolean = false,
     val retentionDays: Int = 7,
     val onboarded: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
 )
 
 /** Settings persisted as one JSON blob in SharedPreferences, exposed as a StateFlow. */
@@ -90,6 +91,7 @@ class Prefs(context: Context) {
             put("globe", s.globe); put("mapKey", s.mapKey)
             put("listWindow", s.listWindow); put("listMinMag", s.listMinMag); put("nearOnly", s.nearOnly)
             put("showDeleted", s.showDeleted); put("retentionDays", s.retentionDays); put("onboarded", s.onboarded)
+            put("autoCheckUpdates", s.autoCheckUpdates)
         }
 
         fun fromJson(o: JSONObject): AppSettings {
@@ -147,6 +149,7 @@ class Prefs(context: Context) {
                 showDeleted = o.optBoolean("showDeleted", d.showDeleted),
                 retentionDays = o.optInt("retentionDays", d.retentionDays).coerceIn(1, 30),
                 onboarded = o.optBoolean("onboarded", d.onboarded),
+                autoCheckUpdates = o.optBoolean("autoCheckUpdates", d.autoCheckUpdates),
             )
         }
     }

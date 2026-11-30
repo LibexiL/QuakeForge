@@ -26,8 +26,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.libexil.quakeforge.BuildConfig
+import com.libexil.quakeforge.data.Updater
+import kotlinx.coroutines.launch
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.libexil.quakeforge.BuildConfig
+import com.libexil.quakeforge.data.Updater
+import kotlinx.coroutines.launchDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -123,6 +141,7 @@ fun ListScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
     ) { pad ->
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = { Repo.refreshNow() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "update") { UpdateBanner() }
                 item { FilterBar(s) }
                 lastAlert?.let { a -> item(key = "alert") { AlertBanner(a, onOpen) } }
                 if (s.rules.homeLat == null) item(key = "hint") { HomeHint(onSettings) }
@@ -249,5 +268,56 @@ fun QuakeRow(q: QuakeUi, s: AppSettings, now: Long, onClick: () -> Unit) {
     }
 }
 
-@Suppress("unused")
-private val rowShape = RoundedCornerShape(8.dp)
+@Composable
+fun UpdateBanner(showUpToDate: Boolean = false) {
+    val st by Updater.state.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val info = when (val x = st) {
+        is Updater.State.Available -> x.info
+        is Updater.State.Downloading -> x.info
+        is Updater.State.NeedsPermission -> x.info
+        is Updater.State.Failed -> x.info
+        else -> null
+    }
+    if (info == null) {
+        if (showUpToDate) {
+            val text = when (val x = st) {
+                is Updater.State.Checking -> "Checking for updates…"
+                is Updater.State.UpToDate -> "You're on the latest version (${BuildConfig.VERSION_NAME})."
+                is Updater.State.Failed -> x.message
+                else -> null
+            }
+            if (text != null) Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Update available: ${BuildConfig.VERSION_NAME} → ${info.version}", fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer)
+            when (val x = st) {
+                is Updater.State.Downloading -> {
+                    Text("Downloading… ${(x.progress * 100).toInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    LinearProgressIndicator(progress = { x.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                }
+                else -> {
+                    val msg = when (x) {
+                        is Updater.State.NeedsPermission -> "Allow “Install unknown apps” for QuakeForge, then tap Install again."
+                        is Updater.State.Failed -> x.message
+                        else -> "Tap Install to download it. Android will ask you to confirm."
+                    }
+                    Text(msg, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Button(onClick = { scope.launch { Updater.downloadAndInstall(ctx, info) } }) { Text("Install") }
+                        TextButton(onClick = {
+                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.pageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                        }) { Text("What's new") }
+                    }
+                }
+            }
+        }
+    }
+}

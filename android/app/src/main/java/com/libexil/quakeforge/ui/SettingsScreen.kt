@@ -68,6 +68,9 @@ import com.libexil.quakeforge.core.Tier
 import com.libexil.quakeforge.core.fmtMag
 import com.libexil.quakeforge.data.AppSettings
 import com.libexil.quakeforge.data.Repo
+import com.libexil.quakeforge.data.Updater
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.libexil.quakeforge.notify.Notifier
 import com.libexil.quakeforge.service.MonitorService
 import java.util.Locale
@@ -195,6 +198,14 @@ fun SettingsScreen() {
             item { MapKeyEditor(s.mapKey) }
             item { SwitchRow("Show deleted events", "Events the source retracted as false detections", s.showDeleted) { v -> upd { it.copy(showDeleted = v) } } }
 
+            item { SectionTitle("App updates") }
+            item {
+                SwitchRow("Check for updates automatically", "Looks for new QuakeForge releases on GitHub a few times a day",
+                    s.autoCheckUpdates) { v -> upd { it.copy(autoCheckUpdates = v) } }
+            }
+            item { UpdateCheckRow(ctx) }
+            item { UpdateBanner(showUpToDate = true) }
+
             item { SectionTitle("Data") }
             item {
                 ChoiceRow("Keep history for", listOf(1, 3, 7, 14, 30).map { it.toString() to "$it days" }, s.retentionDays.toString()) { v ->
@@ -246,6 +257,14 @@ private fun PermissionCard(ctx: Context, tick: Int) {
                 }
             }) { Text("Allow background activity") }
         }
+    }
+}
+
+@Composable
+private fun UpdateCheckRow(ctx: Context) {
+    val scope = rememberCoroutineScope()
+    ActionRow("Check for updates now", "Installed version ${BuildConfig.VERSION_NAME}") {
+        scope.launch { Updater.check(ctx.applicationContext, notify = false) }
     }
 }
 

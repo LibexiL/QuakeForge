@@ -43,6 +43,8 @@ Name: "{autodesktop}\QuakeForge"; Filename: "{app}\QuakeForge.exe"; Tasks: deskt
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "QuakeForge"; ValueData: """{app}\QuakeForge.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
+; silent installs come from the in-app auto-updater: restart the app afterwards
+Filename: "{app}\QuakeForge.exe"; Flags: nowait; Check: WizardSilent
 Filename: "{app}\QuakeForge.exe"; Description: "Launch QuakeForge"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

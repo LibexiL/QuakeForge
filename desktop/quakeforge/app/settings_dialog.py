@@ -41,13 +41,14 @@ def _mag_spin(v: float) -> QDoubleSpinBox:
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, settings: Settings, audio, test_alert_cb, parent=None) -> None:
+    def __init__(self, settings: Settings, audio, test_alert_cb, parent=None, check_updates_cb=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("QuakeForge settings")
         self.setMinimumWidth(620)
         self.s = settings
         self.audio = audio
         self.test_alert_cb = test_alert_cb
+        self.check_updates_cb = check_updates_cb
         tabs = QTabWidget()
         tabs.addTab(self._alerts_tab(), "Alerts")
         tabs.addTab(self._sound_tab(), "Sound && voice")
@@ -384,6 +385,20 @@ class SettingsDialog(QDialog):
         self.start_min = QCheckBox("Start minimized to the tray")
         self.start_min.setChecked(s.start_minimized)
         f.addRow(self.start_min)
+        self.upd_check = QCheckBox("Check for updates automatically")
+        self.upd_check.setChecked(s.check_updates)
+        f.addRow(self.upd_check)
+        self.upd_auto = QCheckBox("Install updates automatically (the app restarts for a few seconds)")
+        self.upd_auto.setChecked(s.auto_install_updates)
+        f.addRow(self.upd_auto)
+        from .. import __version__
+        row = QHBoxLayout()
+        btn = QPushButton("Check for updates now")
+        btn.clicked.connect(lambda: self.check_updates_cb and self.check_updates_cb())
+        row.addWidget(btn)
+        row.addWidget(QLabel(f"Installed version {__version__}"))
+        row.addStretch()
+        f.addRow(row)
         v.addWidget(g)
         v.addWidget(QLabel("Data: U.S. Geological Survey (earthquake.usgs.gov) and EMSC Seismic Portal "
                            "(seismicportal.eu). QuakeForge is not an official warning system."))
@@ -445,6 +460,8 @@ class SettingsDialog(QDialog):
         s.close_to_tray = self.tray.isChecked()
         s.start_with_os = self.autostart.isChecked()
         s.start_minimized = self.start_min.isChecked()
+        s.check_updates = self.upd_check.isChecked()
+        s.auto_install_updates = self.upd_auto.isChecked()
         self.want_clear_cache = self.clear_cache.isChecked()
         s.save()
         super().accept()

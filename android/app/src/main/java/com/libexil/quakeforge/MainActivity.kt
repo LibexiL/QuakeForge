@@ -40,6 +40,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.libexil.quakeforge.data.Repo
+import com.libexil.quakeforge.data.Updater
+import kotlinx.coroutines.launch
 import com.libexil.quakeforge.notify.Notifier
 import com.libexil.quakeforge.service.MonitorService
 import com.libexil.quakeforge.service.Watchdog
@@ -73,6 +75,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Repo.acquire("ui")
+        val app = applicationContext
+        Repo.scope.launch { Updater.maybeCheck(app, 3_600_000L) }
     }
 
     override fun onStop() {

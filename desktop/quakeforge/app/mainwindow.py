@@ -117,6 +117,9 @@ class MainWindow(QMainWindow):
         tb.addWidget(QLabel("  "))
         tb.addWidget(self.emsc_dot)
         tb.addSeparator()
+        self.update_act = QAction("⬆ Update", self)
+        self.update_act.setVisible(False)
+        tb.addAction(self.update_act)
         self.mute_btn = QToolButton()
         self.mute_btn.setCheckable(True)
         self.mute_btn.setToolTip("Mute sounds and voice")
@@ -440,6 +443,12 @@ class MainWindow(QMainWindow):
         self.banner.setVisible(False)
         self.banner_close.setVisible(False)
         self.banner_key = None
+
+    def show_update(self, text: str | None, tip: str = "") -> None:
+        self.update_act.setVisible(bool(text))
+        if text:
+            self.update_act.setText(text)
+            self.update_act.setToolTip(tip)
 
     def bring_to_front(self) -> None:
         self.showNormal() if self.isMinimized() else self.show()

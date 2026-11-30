@@ -8,8 +8,8 @@ import traceback
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QTimer, Qt, QUrl
+from PySide6.QtGui import QAction, QDesktopServices
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -22,6 +22,7 @@ from .mainwindow import MainWindow
 from .net import now_ms
 from .settings import Settings, data_dir
 from .settings_dialog import SettingsDialog
+from .updater import RELEASES_PAGE, Updater, can_self_install
 from .style import apply_theme, make_icon
 
 log = logging.getLogger("quakeforge")
@@ -147,6 +148,17 @@ class Controller:
         if not (start_minimized or self.s.start_minimized) or self.tray is None:
             self.win.show()
         app.aboutToQuit.connect(self._shutdown)
+        # ---- auto-updater
+        self.update_info = None
+        self.update_user_requested = False
+        self.updater = Updater()
+        self.updater.available.connect(self._update_available)
+        self.updater.ready_to_install.connect(self._update_ready)
+        self.updater.progress.connect(lambda p: self.win.show_update(f"⬇ Downloading update {p}%"))
+        self.updater.failed.connect(self._update_failed)
+        self.updater.up_to_date.connect(self._up_to_date)
+        self.win.update_act.triggered.connect(self._update_clicked)
+        self.updater.start(self.s.check_updates)
         self.pause_timer = QTimer()
         self.pause_timer.setSingleShot(True)
         self.pause_timer.timeout.connect(lambda: self.pause_act.setChecked(False))
@@ -229,13 +241,74 @@ class Controller:
         if self.s.tts_enabled:
             self.audio.speak(a.speak, after_sound=played)
 
+    # ------------------------------------------------------- updates
+    def _update_available(self, info) -> None:
+        self.update_info = info
+        if can_self_install():
+            self.win.show_update(f"⬆ Update to {info.version}", "Download and install the new version")
+            if self.s.auto_install_updates:
+                log.info("Auto-installing update %s", info.version)
+                self.updater.download(info)
+            elif self.tray is not None:
+                self.tray.showMessage("QuakeForge update available",
+                                      f"Version {info.version} is ready. Click ⬆ Update in the toolbar to install.",
+                                      QSystemTrayIcon.MessageIcon.Information, 10_000)
+        else:
+            self.win.show_update(f"⬆ {info.version} available", "Open the download page")
+            if self.tray is not None:
+                self.tray.showMessage("QuakeForge update available",
+                                      f"Version {info.version} is available on GitHub.",
+                                      QSystemTrayIcon.MessageIcon.Information, 10_000)
+
+    def _update_clicked(self) -> None:
+        info = self.update_info
+        if info is None:
+            return
+        if not can_self_install():
+            QDesktopServices.openUrl(QUrl(info.page_url or RELEASES_PAGE))
+            return
+        notes = info.notes.strip()
+        if len(notes) > 900:
+            notes = notes[:900] + "…"
+        r = QMessageBox.question(self.win, "Update QuakeForge",
+                                 f"Install QuakeForge {info.version} now?\n\nThe app closes for a few seconds "
+                                 f"and reopens automatically.\n\n{notes}")
+        if r == QMessageBox.StandardButton.Yes:
+            self.update_user_requested = True
+            self.updater.download(info)
+
+    def _update_ready(self, info) -> None:
+        if not (self.s.auto_install_updates or self.update_user_requested):
+            return
+        if self.tray is not None:
+            self.tray.showMessage("Updating QuakeForge", f"Installing {info.version}. QuakeForge will restart.",
+                                  QSystemTrayIcon.MessageIcon.Information, 5000)
+        self.win.show_update(f"Installing {info.version}…")
+        if self.updater.launch_installer(info):
+            QTimer.singleShot(1500, self.quit)
+
+    def _update_failed(self, msg: str) -> None:
+        if self.update_info is not None:
+            self.win.show_update(f"⬆ Update to {self.update_info.version}", msg)
+        if self.update_user_requested or self.updater._manual:
+            QMessageBox.warning(self.win, "QuakeForge update", msg)
+        self.update_user_requested = False
+
+    def _up_to_date(self) -> None:
+        if self.updater._manual:
+            from .. import __version__
+            QMessageBox.information(self.win, "QuakeForge", f"You're on the latest version ({__version__}).")
+
+    def check_updates_now(self) -> None:
+        self.updater.check(True)
+
     # ------------------------------------------------------- settings
     def show_settings(self) -> None:
         self.win.bring_to_front()
         old_theme = self.s.theme
         self.s.start_with_os = is_autostart()
         old_auto = self.s.start_with_os
-        dlg = SettingsDialog(self.s, self.audio, self.test_alert, self.win)
+        dlg = SettingsDialog(self.s, self.audio, self.test_alert, self.win, self.check_updates_now)
         if dlg.exec():
             if self.s.theme != old_theme:
                 apply_theme(self.app, self.s.theme)
@@ -248,6 +321,7 @@ class Controller:
             if self.tray is not None:
                 self.win.really_quit = False
             self.win.reload_settings()
+            self.updater.start(self.s.check_updates)
         else:
             self.audio.apply_settings()
 

@@ -60,6 +60,8 @@ class Settings:
     close_to_tray: bool = True
     start_with_os: bool = False
     start_minimized: bool = False
+    check_updates: bool = True
+    auto_install_updates: bool = True
     # data
     usgs_interval_s: int = 15
     emsc_enabled: bool = True
