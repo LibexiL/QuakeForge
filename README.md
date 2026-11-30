@@ -34,7 +34,7 @@ python -m pytest -q          # core engine tests
 # android (JDK 17 + Android SDK)
 cd android && ./gradlew assembleDebug testDebugUnitTest
 ```
-Tagging `vX.Y.Z` makes GitHub Actions build the signed APK, Windows installer, portable zip and Linux tarball, then publish a release.
+**Releasing:** go to *Actions → Build & release → Run workflow*, enter a version like `1.0.1` and run it. Pushing a `vX.Y.Z` tag works too. CI builds the APK, Windows installer, portable zip and Linux tarball, smoke-tests the Windows build against live data, then publishes the release. Every push to `main` also builds downloadable artifacts.
 
 ## Layout
 ```
