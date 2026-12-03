@@ -62,7 +62,7 @@ window.QF = (function () {
 
   let opts = { style: 'dark', key: '', globe: true, colorBy: 'age', plates: true, home: null, units: 'km' };
   let events = [], selected = null, bridge = null, map = null, popup = null;
-  let freshCount = 0, lastInteraction = 0;
+  let freshCount = 0, lastInteraction = 0, active = true;
   let usingMaptiler = false, maptilerFailed = false, styleKey = '';
 
   function esriStyle(name) {
@@ -101,12 +101,14 @@ window.QF = (function () {
 
   function quakeGeoJSON() {
     const now = Date.now();
-    freshCount = events.filter(e => !e.dl && now - e.t < 15 * 60e3 && (e.m || 0) >= 2.5).length;
+    // only the newest quakes (< 2 min) pulse; older "new" ones get a still ring, so the map is idle
+    freshCount = events.filter(e => !e.dl && now - e.t < 2 * 60e3 && (e.m || 0) >= 2.5).length;
     return { type: 'FeatureCollection', features: events.map(e => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [e.lo, e.la] },
       properties: { k: e.k, m: e.m == null ? 0 : e.m, s: -(e.m == null ? 0 : e.m), r: radius(e.m),
                     c: opts.colorBy === 'magnitude' ? magColor(e.m) : ageColor(e.t),
-                    o: e.dl ? 0.18 : 0.78, f: (!e.dl && now - e.t < 15 * 60e3 && (e.m || 0) >= 2.5) ? 1 : 0 }
+                    o: e.dl ? 0.18 : 0.78,
+                    f: (e.dl || (e.m || 0) < 2.5) ? 0 : (now - e.t < 2 * 60e3 ? 2 : (now - e.t < 15 * 60e3 ? 1 : 0)) }
     })) };
   }
 
@@ -157,7 +159,11 @@ window.QF = (function () {
       paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'o'],
                'circle-stroke-color': 'rgba(0,0,0,0.55)', 'circle-stroke-width': 1,
                'circle-pitch-alignment': 'map' } });
-    if (gone('fresh')) map.addLayer({ id: 'fresh', type: 'circle', source: 'quakes', filter: ['==', ['get', 'f'], 1],
+    if (gone('recent')) map.addLayer({ id: 'recent', type: 'circle', source: 'quakes', filter: ['==', ['get', 'f'], 1],
+      paint: { 'circle-radius': ['+', ['get', 'r'], 4], 'circle-color': 'rgba(0,0,0,0)',
+               'circle-stroke-color': '#ff3b30', 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.8,
+               'circle-pitch-alignment': 'map' } });
+    if (gone('fresh')) map.addLayer({ id: 'fresh', type: 'circle', source: 'quakes', filter: ['==', ['get', 'f'], 2],
       paint: { 'circle-radius': ['+', ['get', 'r'], 5], 'circle-color': 'rgba(0,0,0,0)',
                'circle-stroke-color': '#ff3b30', 'circle-stroke-width': 2.5, 'circle-pitch-alignment': 'map' } });
     if (gone('sel')) map.addLayer({ id: 'sel', type: 'circle', source: 'quakes', filter: ['==', ['get', 'k'], selected || ''],
@@ -278,7 +284,7 @@ window.QF = (function () {
       pitch: parseFloat(params.get('pitch')) || 0,
       minZoom: 0, maxZoom: 16, maxPitch: 70,
       interactive: !STATIC, attributionControl: MOBILE ? false : { compact: true },
-      renderWorldCopies: true, fadeDuration: 150
+      renderWorldCopies: true, fadeDuration: 0, maxTileCacheSize: 120
     });
     document.getElementById('map').classList.add('space');
     styleKey = [opts.style, opts.key, maptilerFailed].join('|');
@@ -327,13 +333,13 @@ window.QF = (function () {
     // pulse new quakes
     let t0 = 0;
     setInterval(() => {
-      if (!map || !freshCount || !map.getLayer('fresh')) return;   // no animation = no redraws = less battery
+      if (!map || !freshCount || !active || document.hidden || !map.getLayer('fresh')) return;   // idle map = no redraws
       t0 = (t0 + 1) % 30;
       const k = t0 / 30;
       map.setPaintProperty('fresh', 'circle-radius', ['+', ['get', 'r'], 4 + 14 * k]);
       map.setPaintProperty('fresh', 'circle-stroke-opacity', 1 - k);
-    }, 60);
-    setInterval(refreshData, 60e3);   // keep age colours current
+    }, 100);
+    setInterval(() => { if (active && !document.hidden) refreshData(); }, 60e3);   // keep age colours current
     map.once('load', connectNative);
     setTimeout(connectNative, 4000);   // don't wait forever if the basemap can't load (offline)
   } catch (err) {
@@ -357,6 +363,8 @@ window.QF = (function () {
 
   return {
     setEvents(list) { events = list || []; refreshData(); },
+    /** The app tells the page when it's off screen so it can stop all work. */
+    setActive(on) { active = !!on; if (active) refreshData(); },
     setOptions(o) {
       const prevKey = opts.key;
       opts = Object.assign({}, opts, o || {});
@@ -387,7 +395,9 @@ window.QF = (function () {
       if (respectUser && Date.now() - lastInteraction < 20000) return;
       map.flyTo({ center: map.getCenter(), zoom: 1.3, duration: 2200, essential: true });
     },
-    userBusy() { return Date.now() - lastInteraction < 20000; }
+    userBusy() { return Date.now() - lastInteraction < 20000; },
+    stats() { return JSON.stringify({ renders: renders, fresh: freshCount, active: active, tiles: tilesOk, tileErr: tileErr,
+                                      moving: map ? map.isMoving() : null, loaded: map ? map.loaded() : null }); }
   };
 })();
 </script>

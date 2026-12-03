@@ -41,7 +41,7 @@ class Engine(QObject):
         self.emsc.status.connect(lambda ok, m: self.source_status.emit("EMSC", ok, m))
 
         self.save_timer = QTimer(self)
-        self.save_timer.setInterval(20_000)
+        self.save_timer.setInterval(60_000)
         self.save_timer.timeout.connect(self.save_if_dirty)
         self.prune_timer = QTimer(self)
         self.prune_timer.setInterval(30 * 60_000)

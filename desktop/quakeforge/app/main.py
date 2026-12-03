@@ -350,7 +350,7 @@ def main() -> int:
     # The globe needs WebGL. Chromium refuses it on blocklisted drivers and no longer
     # falls back to software rendering on its own; allow both so the map always draws.
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    for f in ("--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"):
+    for f in ("--ignore-gpu-blocklist", "--enable-unsafe-swiftshader", "--renderer-process-limit=1"):
         if f not in flags:
             flags += " " + f
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags.strip()

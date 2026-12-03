@@ -35,7 +35,7 @@ def tier_for(mag: Optional[float]) -> str:
     return "major"
 
 
-@dataclass
+@dataclass(slots=True)
 class Solution:
     source: str                 # "USGS" | "EMSC"
     sid: str                    # the source's id for this event
@@ -74,7 +74,7 @@ class Solution:
         return Solution(**{k: d[k] for k in Solution.__dataclass_fields__ if k in d})
 
 
-@dataclass
+@dataclass(slots=True)
 class Revision:
     at: int            # local wall-clock ms when we saw the change
     source: str
@@ -94,7 +94,7 @@ class Revision:
 MAX_REVISIONS = 50
 
 
-@dataclass
+@dataclass(slots=True)
 class Event:
     key: str
     first_seen: int

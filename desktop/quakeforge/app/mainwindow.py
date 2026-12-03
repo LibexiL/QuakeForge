@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import logging
 import time
 from pathlib import Path
@@ -76,6 +77,8 @@ class MainWindow(QMainWindow):
         self.resize(1400, 860)
         self.really_quit = False
         self.map_ready = False
+        self.map_dirty = False
+        self._last_map_sig = None
         self.selected_key: str | None = None
         self._syncing = False
 
@@ -238,6 +241,10 @@ class MainWindow(QMainWindow):
         self.map_timer = QTimer(self)
         self.map_timer.setSingleShot(True)
         self.map_timer.timeout.connect(self.push_map)
+        self.sleep_timer = QTimer(self)
+        self.sleep_timer.setSingleShot(True)
+        self.sleep_timer.setInterval(int(os.environ.get("QF_MAP_SLEEP_MS", "60000")))
+        self.sleep_timer.timeout.connect(self._sleep_map)
         self.tracked: set[str] = set()
         self.track_return = QTimer(self)
         self.track_return.setSingleShot(True)
@@ -319,6 +326,7 @@ class MainWindow(QMainWindow):
 
     def _on_map_ready(self) -> None:
         self.map_ready = True
+        self._last_map_sig = None
         self.push_map_options()
         self.push_map()
 
@@ -335,13 +343,18 @@ class MainWindow(QMainWindow):
              "home": home, "units": self.s.units, "globe": self.s.globe, "key": self.s.map_key.strip()}
         self._js(f"QF.setOptions({json.dumps(o)})")
 
-    def schedule_map(self, delay_ms: int = 150) -> None:
+    def schedule_map(self, delay_ms: int = 800) -> None:
+        if not self.isVisible():
+            self.map_dirty = True          # pushed when the window is shown again
+            return
         if not self.map_timer.isActive():
             self.map_timer.start(delay_ms)
 
     def push_map(self) -> None:
-        if not self.map_ready:
+        if not self.map_ready or not self.isVisible():
+            self.map_dirty = True
             return
+        self.map_dirty = False
         now = time.time() * 1000
         out = []
         for ev in self.engine.catalog.events.values():
@@ -350,7 +363,11 @@ class MainWindow(QMainWindow):
             p = ev.pref
             out.append({"k": ev.key, "la": round(p.lat, 4), "lo": round(p.lon, 4), "m": ev.mag,
                         "t": ev.time, "d": p.depth, "p": ev.place, "dl": ev.deleted})
-        self._js(f"QF.setEvents({json.dumps(out, separators=(',', ':'))})")
+        payload = json.dumps(out, separators=(",", ":"))
+        sig = hash(payload)
+        if sig != self._last_map_sig:      # nothing visible changed -> don't make the map redo work
+            self._last_map_sig = sig
+            self._js(f"QF.setEvents({payload})")
         if self.selected_key:
             self._js(f"QF.select({json.dumps(self.selected_key)}, false)")
 
@@ -393,9 +410,9 @@ class MainWindow(QMainWindow):
         elif self.usgs_dot.ok is False:
             self.usgs_dot.set_state(False, "offline – retrying")
         self.clock.setText(time.strftime("%H:%M:%S  ") + time.strftime("%Z"))
-        if self._ticks % 10 == 0:
+        if self._ticks % 60 == 0 and self.isVisible():
             self.model.refresh_all_rows()      # keep "x min ago" fresh
-        if self._ticks % 60 == 0:
+        if self._ticks % 60 == 0 and self.isVisible():
             self.proxy.invalidate()            # age events out of the window
             self.schedule_map()
             if self.selected_key:
@@ -555,6 +572,44 @@ class MainWindow(QMainWindow):
         self.showNormal() if self.isMinimized() else self.show()
         self.raise_()
         self.activateWindow()
+
+    # ----------------------------------------------------- tray efficiency
+    def showEvent(self, e) -> None:  # noqa: N802
+        super().showEvent(e)
+        self.sleep_timer.stop()
+        if self.web is not None:
+            try:
+                from PySide6.QtWebEngineCore import QWebEnginePage
+                page = self.web.page()
+                if page.lifecycleState() != QWebEnginePage.LifecycleState.Active:
+                    log.info("Waking the map")
+                    self.map_ready = False          # a discarded page reloads; the bridge reconnects
+                    page.setLifecycleState(QWebEnginePage.LifecycleState.Active)
+            except Exception:  # noqa: BLE001
+                log.exception("Could not wake the map")
+        self._js("QF.setActive(true)")
+        self.model.refresh_all_rows()
+        if self.map_dirty:
+            self.schedule_map(50)
+
+    def hideEvent(self, e) -> None:  # noqa: N802
+        super().hideEvent(e)
+        self._js("QF.setActive(false)")
+        self.sleep_timer.start()
+
+    def _sleep_map(self) -> None:
+        if self.web is None or self.isVisible():
+            return
+        try:
+            from PySide6.QtWebEngineCore import QWebEnginePage
+            page = self.web.page()
+            if page.lifecycleState() == QWebEnginePage.LifecycleState.Active:
+                page.setLifecycleState(QWebEnginePage.LifecycleState.Frozen)
+            page.setLifecycleState(QWebEnginePage.LifecycleState.Discarded)
+            self.map_ready = False
+            log.info("Map put to sleep while in the tray")
+        except Exception:  # noqa: BLE001
+            log.exception("Could not put the map to sleep")
 
     # -------------------------------------------------------------- close
     def closeEvent(self, e: QCloseEvent) -> None:  # noqa: N802
