@@ -79,6 +79,8 @@ class UsgsPoller(
     }
 
     val refresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Wakes only the live-catalog check (e.g. EMSC just pushed a quake). */
+    val kickLive = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     // "live" asks USGS's live catalog what changed since the last check: summary feeds are only
     // rebuilt about once a minute (and cached), so this gets new quakes and revisions up to a minute sooner.
     private val feeds = listOf(
@@ -98,6 +100,9 @@ class UsgsPoller(
                     val base = f.interval().coerceAtLeast(5)
                     val wait = if (f.fails == 0) base else min(300, base * (1 shl min(f.fails, 6)))
                     if (f.name == "week") delay(wait * 1000L)
+                    else if (f.name == "live") withTimeoutOrNull(wait * 1000L) {
+                        kotlinx.coroutines.flow.merge(refresh, kickLive).first()
+                    }
                     else withTimeoutOrNull(wait * 1000L) { refresh.first() }
                 }
             }

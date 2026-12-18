@@ -31,7 +31,7 @@ object Notifier {
     const val MONITOR_ID = 1
     private const val GROUP = "quakeforge_alerts"
 
-    fun channelId(t: Tier) = "alert_${t.name.lowercase()}_v1"
+    fun channelId(t: Tier) = "alert_${t.name.lowercase()}_v2"
 
     private fun soundUri(ctx: Context, t: Tier): Uri {
         val res = when (t) {
@@ -59,8 +59,10 @@ object Notifier {
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannelGroup(NotificationChannelGroup("alerts", "Earthquake alerts"))
+        // 1.0.x channels: minor quakes didn't pop up on screen. Replace them (importance can't be raised in place).
+        for (t in Tier.entries) nm.deleteNotificationChannel("alert_${t.name.lowercase()}_v1")
         for (t in Tier.entries) {
-            val importance = if (t == Tier.MINOR) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
+            val importance = NotificationManager.IMPORTANCE_HIGH   // every alert pops up immediately
             val ch = NotificationChannel(channelId(t), t.label, importance).apply {
                 group = "alerts"
                 description = "Alerts for ${t.label.lowercase()} earthquakes. Change the sound or vibration here."
@@ -119,7 +121,7 @@ object Notifier {
                         .setStyle(NotificationCompat.BigTextStyle().bigText(a.body + "\n" + a.reason))
                         .setColor(LIGHTS[a.tier] ?: Color.RED)
                         .setCategory(if (a.tier >= Tier.STRONG) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_EVENT)
-                        .setPriority(if (a.tier >= Tier.LIGHT) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                         .setAutoCancel(true)
                         .setWhen(System.currentTimeMillis())

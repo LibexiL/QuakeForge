@@ -75,6 +75,7 @@ class UsgsPoller(QObject):
         super().__init__(parent)
         self.nam = QNetworkAccessManager(self)
         self.live_since = 0
+        self._last_kick = 0
         self.feeds = {
             "live": _Feed("live", "", interval_s, 3_600_000),
             "hour": _Feed("hour", "all_hour.geojson", 60, 3_600_000),
@@ -104,6 +105,15 @@ class UsgsPoller(QObject):
 
     def set_interval(self, s: int) -> None:
         self.feeds["live"].interval_s = max(5, int(s))
+
+    def kick_live(self) -> None:
+        """Check USGS's live catalog right now (e.g. because EMSC just pushed a quake)."""
+        f = self.feeds["live"]
+        if not self.running or f.busy or now_ms() - self._last_kick < 5000:
+            return
+        self._last_kick = now_ms()
+        f.timer.stop()
+        self._fetch(f)
 
     def refresh_now(self) -> None:
         for n in ("live", "hour", "day"):
@@ -238,6 +248,12 @@ class EmscStream(QObject):
             self.ws = None
         self.connected = False
         self.status.emit(False, "EMSC off")
+
+    def reconnect(self) -> None:
+        """Drop and reopen the push connection (after the computer wakes from sleep)."""
+        if self.enabled:
+            self.disconnected_at = self.disconnected_at or now_ms() - 60_000
+            self._open()
 
     def _open(self) -> None:
         if not self.enabled or not self._ws_ok:

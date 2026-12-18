@@ -264,7 +264,18 @@ object Repo {
         publish(changes, now)
     }
 
+    @Volatile private var lastKick = 0L
+
+    /** EMSC pushed something: USGS often has its own solution moments later, so check right away. */
+    private fun kickUsgs() {
+        val now = System.currentTimeMillis()
+        if (now - lastKick < 5000) return
+        lastKick = now
+        poller?.kickLive?.tryEmit(Unit)
+    }
+
     private suspend fun applyEmsc(sol: Solution) = withContext(serial) {
+        kickUsgs()
         val now = System.currentTimeMillis()
         catalog.upsert(sol, now)?.let { publish(listOf(it), now) }
     }

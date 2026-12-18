@@ -57,6 +57,9 @@ class MonitorService : Service() {
         if (!started) {
             started = true
             Repo.acquire("service")
+            // turning the screen on = you're about to look: catch up immediately
+            ContextCompat.registerReceiver(this, screenOn, android.content.IntentFilter(Intent.ACTION_SCREEN_ON),
+                ContextCompat.RECEIVER_NOT_EXPORTED)
             updateWakeLock()
             scope.launch {
                 while (isActive) {
@@ -107,7 +110,12 @@ class MonitorService : Service() {
         }
     }
 
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { Repo.refreshNow() }
+    }
+
     override fun onDestroy() {
+        if (started) try { unregisterReceiver(screenOn) } catch (_: Exception) {}
         scope.cancel()
         if (started) Repo.release("service")
         wakeLock?.let { if (it.isHeld) it.release() }

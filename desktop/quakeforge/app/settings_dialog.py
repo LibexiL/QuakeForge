@@ -17,7 +17,7 @@ PAGER = [("Off", "off"), ("Green or higher", "green"), ("Yellow or higher", "yel
          ("Orange or higher", "orange"), ("Red only", "red")]
 MAP_STYLES = [("Dark", "dark"), ("Light", "light"), ("Streets", "streets"),
               ("Satellite", "satellite"), ("Terrain", "terrain")]
-INTERVALS = [(5, "5 seconds (fastest)"), (10, "10 seconds"), (15, "15 seconds (recommended)"),
+INTERVALS = [(5, "5 seconds (fastest, recommended)"), (10, "10 seconds"), (15, "15 seconds"),
              (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes")]
 
 

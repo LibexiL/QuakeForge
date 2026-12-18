@@ -63,7 +63,7 @@ class Settings:
     check_updates: bool = True
     auto_install_updates: bool = True
     # data
-    usgs_interval_s: int = 10
+    usgs_interval_s: int = 5
     emsc_enabled: bool = True
     retention_days: int = 7
     # display
@@ -103,7 +103,7 @@ class Settings:
     tts_voice: str = ""
     # alerts
     alerts: AlertRules = field(default_factory=AlertRules)
-    settings_version: int = 2
+    settings_version: int = 3
 
     @staticmethod
     def path() -> Path:
@@ -146,6 +146,11 @@ class Settings:
             if s.usgs_interval_s == 15:
                 s.usgs_interval_s = 10
             s.settings_version = 2
+        if int(d.get("settings_version", 1)) < 3:
+            # faster alerts: the live-catalog check is tiny, so check every 5 s
+            if s.usgs_interval_s == 10:
+                s.usgs_interval_s = 5
+            s.settings_version = 3
         for t in TIERS:
             s.tier_sounds.setdefault(t, "builtin")
         s.alerts.units = s.units

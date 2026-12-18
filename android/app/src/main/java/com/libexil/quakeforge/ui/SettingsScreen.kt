@@ -195,15 +195,15 @@ fun SettingsScreen() {
                 }
             }
             item {
-                ChoiceRow("Check USGS while app is open", listOf(5, 10, 15, 30, 60).map { it.toString() to "Every $it seconds" },
+                ChoiceRow("Check USGS while app is open", listOf(5, 10, 15, 30, 60).map { it.toString() to "Every $it seconds" + if (it == 5) " (fastest)" else "" },
                     s.fgIntervalS.toString()) { v -> upd { it.copy(fgIntervalS = v.toInt()) } }
             }
             item {
-                ChoiceRow("Check USGS in background", listOf(10, 20, 30, 60, 120, 300).map { it.toString() to if (it < 60) "Every $it seconds" else "Every ${it / 60} min" },
+                ChoiceRow("Check USGS in background", listOf(10, 15, 20, 30, 60, 120, 300).map { it.toString() to if (it < 60) "Every $it seconds" else "Every ${it / 60} min" },
                     s.bgIntervalS.toString()) { v -> upd { it.copy(bgIntervalS = v.toInt()) } }
             }
             item { SwitchRow("EMSC real-time push", "Instant worldwide detections over a live connection, merged with USGS", s.emscEnabled) { v -> upd { it.copy(emscEnabled = v) } } }
-            item { SwitchRow("Keep CPU awake", "Fastest background polling even with the screen off. Uses more battery.", s.wakeLock) { v -> upd { it.copy(wakeLock = v) } } }
+            item { SwitchRow("Instant alerts with the screen off", "Keeps checking every few seconds while the phone sleeps (recommended). Uses a little more battery.", s.wakeLock) { v -> upd { it.copy(wakeLock = v) } } }
             item { SwitchRow("Start on boot", "Resume monitoring after the phone restarts", s.startOnBoot) { v -> upd { it.copy(startOnBoot = v) } } }
 
             item { SectionTitle("Display") }

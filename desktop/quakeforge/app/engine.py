@@ -43,6 +43,11 @@ class Engine(QObject):
         self.save_timer = QTimer(self)
         self.save_timer.setInterval(60_000)
         self.save_timer.timeout.connect(self.save_if_dirty)
+        # notice when the computer wakes from sleep/hibernate and catch up immediately
+        self._last_beat = now_ms()
+        self.wake_timer = QTimer(self)
+        self.wake_timer.setInterval(5000)
+        self.wake_timer.timeout.connect(self._heartbeat)
         self.prune_timer = QTimer(self)
         self.prune_timer.setInterval(30 * 60_000)
         self.prune_timer.timeout.connect(self.prune)
@@ -61,6 +66,7 @@ class Engine(QObject):
             self.emsc.start()
         self.save_timer.start()
         self.prune_timer.start()
+        self.wake_timer.start()
 
     def stop(self) -> None:
         self.usgs.stop()
@@ -78,6 +84,16 @@ class Engine(QObject):
 
     def refresh_now(self) -> None:
         self.usgs.refresh_now()
+
+    def _heartbeat(self) -> None:
+        now = now_ms()
+        gap = now - self._last_beat
+        self._last_beat = now
+        if gap > 30_000:
+            log.info("Woke up after %d s asleep: refreshing everything", gap // 1000)
+            self.usgs.refresh_now()
+            if self.s.emsc_enabled:
+                self.emsc.reconnect()
 
     def clear_cache(self) -> None:
         self.catalog.events.clear()
@@ -120,6 +136,7 @@ class Engine(QObject):
         self._publish(changes, now)
 
     def _on_emsc(self, action: str, sol) -> None:
+        self.usgs.kick_live()      # USGS often has its own solution moments later; go get it
         now = now_ms()
         c = self.catalog.upsert(sol, now)
         if c is not None:

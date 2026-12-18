@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.libexil.quakeforge.core.Alert
 import com.libexil.quakeforge.core.Geo
 import com.libexil.quakeforge.core.Tier
@@ -133,6 +134,7 @@ fun ListScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = { Repo.refreshNow() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item(key = "update") { UpdateBanner() }
+                item(key = "battery") { BackgroundHint() }
                 item { FilterBar(s) }
                 lastAlert?.let { a -> item(key = "alert") { AlertBanner(a, onOpen) } }
                 if (s.rules.homeLat == null) item(key = "hint") { HomeHint(onSettings) }
@@ -255,6 +257,33 @@ fun QuakeRow(q: QuakeUi, s: AppSettings, now: Long, onClick: () -> Unit) {
                 if (q.tsunami) Chip("TSUNAMI", Color(0xFFFF453A))
                 q.alert?.let { Chip(it.uppercase(), PagerColors[it] ?: Color.Gray, Color.Black) }
             }
+        }
+    }
+}
+
+/** Without battery-optimization exemption Android delays background checks (and alerts) while the phone sleeps. */
+@Composable
+private fun BackgroundHint() {
+    val ctx = LocalContext.current
+    val s by Repo.prefs.state.collectAsStateWithLifecycle()
+    var tick by remember { mutableStateOf(0) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { tick++ } }
+    val pm = ctx.getSystemService(android.os.PowerManager::class.java)
+    val exempt = remember(tick) { pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true }
+    if (exempt || !s.monitorBackground) return
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF5A3A00))) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Alerts can be minutes late while your phone sleeps. Let QuakeForge run in the background for instant alerts.",
+                Modifier.weight(1f), fontSize = 13.sp, color = Color.White)
+            TextButton(onClick = {
+                @android.annotation.SuppressLint("BatteryLife")
+                val i = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+                try { ctx.startActivity(i) } catch (_: Exception) {
+                    try { ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {}
+                }
+            }) { Text("Fix", color = Color(0xFFFFD60A)) }
         }
     }
 }

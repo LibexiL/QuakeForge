@@ -21,10 +21,10 @@ data class AppSettings(
     val ttsRate: Float = 1.0f,
     // monitoring
     val monitorBackground: Boolean = true,
-    val fgIntervalS: Int = 10,
-    val bgIntervalS: Int = 20,
+    val fgIntervalS: Int = 5,
+    val bgIntervalS: Int = 15,
     val emscEnabled: Boolean = true,
-    val wakeLock: Boolean = false,
+    val wakeLock: Boolean = true,      // without it Android pauses checks while the screen is off
     val startOnBoot: Boolean = true,
     // display
     val theme: String = "system",          // system | dark | light
@@ -117,7 +117,7 @@ class Prefs(context: Context) {
             put("ttsWhenSilent", s.ttsWhenSilent); put("ttsRate", s.ttsRate.toDouble())
             put("monitorBackground", s.monitorBackground); put("fgIntervalS", s.fgIntervalS)
             put("bgIntervalS", s.bgIntervalS); put("emscEnabled", s.emscEnabled); put("wakeLock", s.wakeLock)
-            put("settingsVersion", 2); put("startOnBoot", s.startOnBoot); put("theme", s.theme); put("dynamicColor", s.dynamicColor)
+            put("settingsVersion", 3); put("startOnBoot", s.startOnBoot); put("theme", s.theme); put("dynamicColor", s.dynamicColor)
             put("units", s.units); put("timeUtc", s.timeUtc); put("clock24", s.clock24)
             put("mapStyle", s.mapStyle); put("colorBy", s.colorBy); put("showPlates", s.showPlates)
             put("globe", s.globe); put("mapKey", s.mapKey)
@@ -154,11 +154,15 @@ class Prefs(context: Context) {
                 units = units,
             )
             // 1.0.x defaults were 15 s / 30 s; the USGS live lane makes faster checks worthwhile
-            val old = o.optInt("settingsVersion", 1) < 2
+            val ver = o.optInt("settingsVersion", 1)
             var fg = o.optInt("fgIntervalS", d.fgIntervalS)
             var bg = o.optInt("bgIntervalS", d.bgIntervalS)
-            if (old && fg == 15) fg = d.fgIntervalS
-            if (old && bg == 30) bg = d.bgIntervalS
+            if (ver < 2 && fg == 15) fg = d.fgIntervalS
+            if (ver < 2 && bg == 30) bg = d.bgIntervalS
+            // v3 (faster alerts): old defaults move to the new ones; screen-off checks stay awake
+            if (ver < 3 && fg == 10) fg = d.fgIntervalS
+            if (ver < 3 && bg == 20) bg = d.bgIntervalS
+            val wake = if (ver < 3) true else o.optBoolean("wakeLock", d.wakeLock)
             return AppSettings(
                 rules = rules,
                 homeName = o.optString("homeName", d.homeName),
@@ -172,7 +176,7 @@ class Prefs(context: Context) {
                 fgIntervalS = fg.coerceAtLeast(5),
                 bgIntervalS = bg.coerceAtLeast(10),
                 emscEnabled = o.optBoolean("emscEnabled", d.emscEnabled),
-                wakeLock = o.optBoolean("wakeLock", d.wakeLock),
+                wakeLock = wake,
                 startOnBoot = o.optBoolean("startOnBoot", d.startOnBoot),
                 theme = o.optString("theme", d.theme),
                 dynamicColor = o.optBoolean("dynamicColor", d.dynamicColor),
