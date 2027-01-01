@@ -180,7 +180,7 @@ class Settings:
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
         if not isinstance(d, dict) or not ({"alerts", "theme", "units"} & set(d)):
-            raise ValueError("this isn't a QuakeForge settings file")
+            raise ValueError("this isn't a TremorTracker settings file")
         new = Settings.from_dict(d)
         for f_ in fields(Settings):
             setattr(self, f_.name, getattr(new, f_.name))

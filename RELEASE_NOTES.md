@@ -1,3 +1,8 @@
+QuakeForge is now called **TremorTracker**. Your alerts, home location and settings carry over.
+
+- New name and icon on Android, Windows and Linux
+- New dark theme: black and bone with an orange accent. Magnitude and alert colors are the same
+
 Live earthquake monitoring for Android and PC, merging the USGS and EMSC real-time feeds.
 
 **Downloads**

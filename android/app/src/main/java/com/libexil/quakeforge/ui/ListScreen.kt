@@ -120,7 +120,7 @@ fun ListScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("QuakeForge", fontWeight = FontWeight.Bold)
+                        Text("TremorTracker", fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             StatusDot("USGS", usgs, now, false)
                             StatusDot("EMSC", emsc, now, true)
@@ -275,7 +275,7 @@ private fun BackgroundHint() {
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF5A3A00))) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Alerts can be minutes late while your phone sleeps. Let QuakeForge run in the background for instant alerts.",
+            Text("Alerts can be minutes late while your phone sleeps. Let TremorTracker run in the background for instant alerts.",
                 Modifier.weight(1f), fontSize = 13.sp, color = Color.White)
             TextButton(onClick = {
                 @android.annotation.SuppressLint("BatteryLife")
@@ -325,7 +325,7 @@ fun UpdateBanner(showUpToDate: Boolean = false) {
                 }
                 else -> {
                     val msg = when (x) {
-                        is Updater.State.NeedsPermission -> "Allow “Install unknown apps” for QuakeForge, then tap Install again."
+                        is Updater.State.NeedsPermission -> "Allow “Install unknown apps” for TremorTracker, then tap Install again."
                         is Updater.State.Failed -> x.message
                         else -> "Tap Install to download it. Android will ask you to confirm."
                     }

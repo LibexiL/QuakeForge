@@ -165,14 +165,14 @@ object Notifier {
     fun testAlert(ctx: Context, t: Tier, s: AppSettings) {
         val mag = mapOf(Tier.MINOR to 3.2, Tier.LIGHT to 4.4, Tier.MODERATE to 5.4, Tier.STRONG to 6.3, Tier.MAJOR to 7.4)[t]
         postAlerts(ctx, listOf(Alert("test-${t.name}", "TEST – M$mag earthquake — 12 km N of Testville",
-            "This is a test alert from QuakeForge", "This is a test. Magnitude $mag earthquake, 12 kilometers north of Testville.",
+            "This is a test alert from TremorTracker", "This is a test. Magnitude $mag earthquake, 12 kilometers north of Testville.",
             t, mag, "Test", false, false)), s.copy(soundsEnabled = true, soundMinTier = Tier.MINOR))
     }
 
     fun monitorNotification(ctx: Context, text: String) =
         NotificationCompat.Builder(ctx, CH_MONITOR)
             .setSmallIcon(R.drawable.ic_stat_quake)
-            .setContentTitle("QuakeForge is monitoring")
+            .setContentTitle("TremorTracker is monitoring")
             .setContentText(text)
             .setOngoing(true)
             .setShowWhen(false)

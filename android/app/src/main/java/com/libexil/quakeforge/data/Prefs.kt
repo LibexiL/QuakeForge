@@ -91,10 +91,10 @@ class Prefs(context: Context) {
 
     fun exportJson(): String = toJson(value).put("_app", "QuakeForge").toString(2)
 
-    /** Replaces all settings with an exported file's contents. Throws if it isn't a QuakeForge file. */
+    /** Replaces all settings with an exported file's contents. Throws if it isn't a TremorTracker file. */
     fun importJson(text: String) {
         val o = JSONObject(text)
-        require(o.has("rules") || o.has("theme") || o.has("units")) { "not a QuakeForge settings file" }
+        require(o.has("rules") || o.has("theme") || o.has("units")) { "not a TremorTracker settings file" }
         val imported = fromJson(o).copy(onboarded = true)
         update { imported }
     }

@@ -1,4 +1,4 @@
-"""Data model shared by every part of QuakeForge.
+"""Data model shared by every part of TremorTracker.
 
 An *Event* is one physical earthquake. Each data source (USGS, EMSC) that
 reports it contributes a *Solution*. The event's displayed values always come

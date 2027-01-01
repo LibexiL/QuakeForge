@@ -33,7 +33,7 @@ def details_html(ev: Event | None, s: Settings, dark: bool) -> str:
       .sub {{ color:{sub}; }}
       td {{ padding:2px 10px 2px 0; vertical-align:top; }}
       td.k {{ color:{sub}; white-space:nowrap; }}
-      a {{ color:#0a84ff; text-decoration:none; }}
+      a {{ color:#ff8f4d; text-decoration:none; }}
       h2 {{ margin:0; font-size:15pt; }}
       .rev td {{ border-bottom:1px solid {line}; padding:3px 10px 3px 0; }}
     </style>"""

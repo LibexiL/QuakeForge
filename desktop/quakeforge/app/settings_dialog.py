@@ -43,7 +43,7 @@ def _mag_spin(v: float) -> QDoubleSpinBox:
 class SettingsDialog(QDialog):
     def __init__(self, settings: Settings, audio, test_alert_cb, parent=None, check_updates_cb=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("QuakeForge settings")
+        self.setWindowTitle("TremorTracker settings")
         self.setMinimumWidth(620)
         self.s = settings
         self.audio = audio
@@ -185,7 +185,7 @@ class SettingsDialog(QDialog):
         self.tr_respect = QCheckBox("Don't move the map while I'm using it (20 s after I pan or zoom)")
         self.tr_respect.setChecked(s.track_respect_user)
         f.addRow(self.tr_respect)
-        self.tr_raise = QCheckBox("Open the QuakeForge window when a quake is tracked")
+        self.tr_raise = QCheckBox("Open the TremorTracker window when a quake is tracked")
         self.tr_raise.setChecked(s.track_raise_window)
         f.addRow(self.tr_raise)
         return w
@@ -409,7 +409,7 @@ class SettingsDialog(QDialog):
         self.tray = QCheckBox("Keep running in the system tray when the window is closed")
         self.tray.setChecked(s.close_to_tray)
         f.addRow(self.tray)
-        self.autostart = QCheckBox("Start QuakeForge when I sign in")
+        self.autostart = QCheckBox("Start TremorTracker when I sign in")
         self.autostart.setChecked(s.start_with_os)
         f.addRow(self.autostart)
         self.start_min = QCheckBox("Start minimized to the tray")
@@ -445,7 +445,7 @@ class SettingsDialog(QDialog):
         f.addRow(row)
         v.addWidget(g)
         v.addWidget(QLabel("Data: U.S. Geological Survey (earthquake.usgs.gov) and EMSC Seismic Portal "
-                           "(seismicportal.eu). QuakeForge is not an official warning system."))
+                           "(seismicportal.eu). TremorTracker is not an official warning system."))
         v.addStretch()
         return w
 

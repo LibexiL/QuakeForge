@@ -224,7 +224,7 @@ fun SettingsScreen() {
 
             item { SectionTitle("App updates") }
             item {
-                SwitchRow("Check for updates automatically", "Looks for new QuakeForge releases on GitHub a few times a day",
+                SwitchRow("Check for updates automatically", "Looks for new TremorTracker releases on GitHub a few times a day",
                     s.autoCheckUpdates) { v -> upd { it.copy(autoCheckUpdates = v) } }
             }
             item { UpdateCheckRow(ctx) }
@@ -240,8 +240,8 @@ fun SettingsScreen() {
             item { ActionRow("Clear cached earthquakes", "Reloads everything from the sources") { Repo.clearCache() } }
             item {
                 Text(
-                    "QuakeForge ${BuildConfig.VERSION_NAME}\nData: U.S. Geological Survey and EMSC Seismic Portal. " +
-                        "Plate boundaries: Bird (2003). QuakeForge is not an official warning system — follow local authorities.",
+                    "TremorTracker ${BuildConfig.VERSION_NAME}\nData: U.S. Geological Survey and EMSC Seismic Portal. " +
+                        "Plate boundaries: Bird (2003). TremorTracker is not an official warning system — follow local authorities.",
                     Modifier.padding(16.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -272,7 +272,7 @@ private fun PermissionCard(ctx: Context, tick: Int) {
             Spacer(Modifier.height(8.dp))
         }
         if (!batteryOk) {
-            Text("For alerts within seconds, let QuakeForge run unrestricted in the background (Samsung puts apps to sleep otherwise).",
+            Text("For alerts within seconds, let TremorTracker run unrestricted in the background (Samsung puts apps to sleep otherwise).",
                 fontSize = 13.sp)
             Button(onClick = {
                 @SuppressLint("BatteryLife")

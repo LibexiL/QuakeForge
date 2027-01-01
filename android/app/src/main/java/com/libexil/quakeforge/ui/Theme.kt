@@ -12,14 +12,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFFF9F0A), onPrimary = Color(0xFF1C1300),
-    secondary = Color(0xFF64D2FF), tertiary = Color(0xFFFF453A),
-    background = Color(0xFF10141A), onBackground = Color(0xFFE6E9EF),
-    surface = Color(0xFF151A21), onSurface = Color(0xFFE6E9EF),
-    surfaceVariant = Color(0xFF1E242D), onSurfaceVariant = Color(0xFFAEB5BF),
-    surfaceContainer = Color(0xFF181D24), surfaceContainerHigh = Color(0xFF1E242D),
-    surfaceContainerHighest = Color(0xFF242B35), surfaceContainerLow = Color(0xFF141920),
-    outline = Color(0xFF3A424E), outlineVariant = Color(0xFF2C333E),
+    primary = Color(0xFFE8E6E1), onPrimary = Color(0xFF0B0B0C),
+    primaryContainer = Color(0xFF343438), onPrimaryContainer = Color(0xFFE8E6E1),
+    secondary = Color(0xFFA5A39E), onSecondary = Color(0xFF0B0B0C),
+    secondaryContainer = Color(0xFF343438), onSecondaryContainer = Color(0xFFE8E6E1),
+    tertiary = Color(0xFFFF7A2B), onTertiary = Color(0xFF0B0B0C),
+    background = Color(0xFF0B0B0C), onBackground = Color(0xFFE8E6E1),
+    surface = Color(0xFF121214), onSurface = Color(0xFFE8E6E1),
+    surfaceVariant = Color(0xFF1D1D20), onSurfaceVariant = Color(0xFFA5A39E),
+    surfaceContainer = Color(0xFF161618), surfaceContainerHigh = Color(0xFF1D1D20),
+    surfaceContainerHighest = Color(0xFF242427), surfaceContainerLow = Color(0xFF121214),
+    outline = Color(0xFF45454A), outlineVariant = Color(0xFF2A2A2D),
 )
 private val Light = lightColorScheme(
     primary = Color(0xFFD6301F), secondary = Color(0xFF0A84FF), tertiary = Color(0xFFFF9500),

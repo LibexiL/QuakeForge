@@ -72,7 +72,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.s = settings
         self.engine = engine
-        self.setWindowTitle("QuakeForge")
+        self.setWindowTitle("TremorTracker")
         self.setWindowIcon(icon)
         self.resize(1400, 860)
         self.really_quit = False
@@ -86,7 +86,7 @@ class MainWindow(QMainWindow):
         tb = QToolBar("Main")
         tb.setMovable(False)
         self.addToolBar(tb)
-        title = QLabel("<b style='font-size:13pt'>QuakeForge</b>")
+        title = QLabel("<b style='font-size:13pt'>TremorTracker</b>")
         tb.addWidget(title)
         tb.addSeparator()
         tb.addWidget(QLabel("Min M"))
@@ -271,7 +271,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWebEngineCore import QWebEnginePage
 
         class LoggingPage(QWebEnginePage):
-            """Sends the map page's console output to the QuakeForge log."""
+            """Sends the map page's console output to the TremorTracker log."""
             def javaScriptConsoleMessage(self, level, message, line, source):  # noqa: N802
                 log.info("map js [%s] %s (line %s)", getattr(level, "name", level), message, line)
 

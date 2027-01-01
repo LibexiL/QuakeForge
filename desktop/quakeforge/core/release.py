@@ -41,7 +41,7 @@ def parse_release(doc: dict) -> UpdateInfo | None:
                       page_url=str(doc.get("html_url") or RELEASES_PAGE))
     for a in doc.get("assets") or []:
         name = str(a.get("name") or "")
-        if name.lower().startswith("quakeforge-setup") and name.lower().endswith(".exe"):
+        if name.lower().startswith(("quakeforge-setup", "tremortracker-setup")) and name.lower().endswith(".exe"):
             info.asset_url = str(a.get("browser_download_url") or "")
             info.asset_name = name
             info.size = int(a.get("size") or 0)

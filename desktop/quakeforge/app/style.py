@@ -4,9 +4,8 @@ from __future__ import annotations
 import time
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import (QBrush, QColor, QIcon, QPainter, QPainterPath, QPalette, QPen,
-                           QPixmap, QRadialGradient)
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QApplication
 
 MAG_COLORS = [(2, "#7aa6c2"), (3, "#4caf50"), (4, "#cddc39"), (5, "#ffc107"),
@@ -36,34 +35,35 @@ def apply_theme(app: QApplication, theme: str) -> None:
         app.setStyleSheet(_SS_COMMON)
         return
     c = {
-        QPalette.ColorRole.Window: "#14181f", QPalette.ColorRole.WindowText: "#e6e9ef",
-        QPalette.ColorRole.Base: "#191e26", QPalette.ColorRole.AlternateBase: "#1e242d",
-        QPalette.ColorRole.ToolTipBase: "#232a34", QPalette.ColorRole.ToolTipText: "#e6e9ef",
-        QPalette.ColorRole.Text: "#e6e9ef", QPalette.ColorRole.Button: "#232a34",
-        QPalette.ColorRole.ButtonText: "#e6e9ef", QPalette.ColorRole.BrightText: "#ff453a",
-        QPalette.ColorRole.Highlight: "#0a84ff", QPalette.ColorRole.HighlightedText: "#ffffff",
-        QPalette.ColorRole.Link: "#64d2ff", QPalette.ColorRole.PlaceholderText: "#7d8590",
-        QPalette.ColorRole.Mid: "#2c333e", QPalette.ColorRole.Dark: "#0f1217",
+        QPalette.ColorRole.Window: "#131314", QPalette.ColorRole.WindowText: "#e8e6e1",
+        QPalette.ColorRole.Base: "#19191b", QPalette.ColorRole.AlternateBase: "#1e1e20",
+        QPalette.ColorRole.ToolTipBase: "#242427", QPalette.ColorRole.ToolTipText: "#e8e6e1",
+        QPalette.ColorRole.Text: "#e8e6e1", QPalette.ColorRole.Button: "#242427",
+        QPalette.ColorRole.ButtonText: "#e8e6e1", QPalette.ColorRole.BrightText: "#ff453a",
+        QPalette.ColorRole.Highlight: "#45454a", QPalette.ColorRole.HighlightedText: "#ffffff",
+        QPalette.ColorRole.Link: "#ff8f4d", QPalette.ColorRole.PlaceholderText: "#8a8883",
+        QPalette.ColorRole.Mid: "#2e2e31", QPalette.ColorRole.Dark: "#0b0b0c",
     }
     for role, col in c.items():
         p.setColor(role, QColor(col))
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
-        p.setColor(QPalette.ColorGroup.Disabled, role, QColor("#5c6470"))
+        p.setColor(QPalette.ColorGroup.Disabled, role, QColor("#6a6966"))
     app.setPalette(p)
     app.setStyleSheet(_SS_COMMON + _SS_DARK)
 
 
 _SS_COMMON = """
 QToolBar { spacing: 6px; padding: 4px 6px; border: 0; }
-QTableView { gridline-color: transparent; selection-background-color: #0a84ff; }
+QTableView { gridline-color: transparent; }
 QHeaderView::section { padding: 4px 6px; border: 0; font-weight: 600; }
 QLabel#banner { padding: 8px 12px; border-radius: 6px; font-weight: 600; }
 QTextBrowser { border: 0; }
 """
 _SS_DARK = """
-QHeaderView::section { background: #1e242d; color: #aeb5bf; }
-QToolTip { color: #e6e9ef; background: #232a34; border: 1px solid #2c333e; }
-QSplitter::handle { background: #0f1217; }
+QTableView { selection-background-color: #45454a; }
+QHeaderView::section { background: #1e1e20; color: #a5a39e; }
+QToolTip { color: #e8e6e1; background: #242427; border: 1px solid #2e2e31; }
+QSplitter::handle { background: #0b0b0c; }
 """
 
 
@@ -75,27 +75,27 @@ def make_icon(size: int = 256) -> QIcon:
 
 
 def make_pixmap(s: int) -> QPixmap:
+    """The app mark: an orange seismograph trace across a near-black tile, with a light lead-in and tail."""
     pm = QPixmap(s, s)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    g = QRadialGradient(QPointF(s * 0.35, s * 0.3), s * 0.75)
-    g.setColorAt(0, QColor("#ff9f0a"))
-    g.setColorAt(1, QColor("#d6301f"))
-    p.setBrush(QBrush(g))
-    p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(1, 1, s - 2, s - 2)
-    pen = QPen(QColor("white"))
-    pen.setWidthF(max(1.2, s * 0.07))
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.scale(s / 100, s / 100)
+    tile = QPainterPath()
+    tile.addRoundedRect(0, 0, 100, 100, 22, 22)
+    p.fillPath(tile, QColor("#1a1a1c"))
+    p.setClipPath(tile)
+    pen = QPen(QColor("#ff7a2b"), 13)
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+    pen.setMiterLimit(8)
     p.setPen(pen)
-    pts = [(0.14, 0.55), (0.32, 0.55), (0.40, 0.36), (0.50, 0.78), (0.58, 0.22),
-           (0.66, 0.62), (0.72, 0.50), (0.86, 0.50)]
-    path = QPainterPath(QPointF(pts[0][0] * s, pts[0][1] * s))
-    for x, y in pts[1:]:
-        path.lineTo(QPointF(x * s, y * s))
+    path = QPainterPath(QPointF(-6, 58))
+    for x, y in ((22, 58), (38, 18), (58, 88), (74, 44), (81, 58), (106, 58)):
+        path.lineTo(x, y)
     p.drawPath(path)
+    p.fillRect(QRectF(-2, 51.5, 17, 13), QColor("#e8e6e1"))
+    p.fillRect(QRectF(87, 51.5, 15, 13), QColor("#e8e6e1"))
     p.end()
     return pm
 

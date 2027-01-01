@@ -1,4 +1,4 @@
-"""Launch QuakeForge desktop:  python run.py"""
+"""Launch TremorTracker desktop:  python run.py"""
 import sys
 
 from quakeforge.app.main import main

@@ -75,7 +75,7 @@ def set_autostart(enabled: bool) -> None:
             f = d / "quakeforge.desktop"
             if enabled:
                 d.mkdir(parents=True, exist_ok=True)
-                f.write_text("[Desktop Entry]\nType=Application\nName=QuakeForge\n"
+                f.write_text("[Desktop Entry]\nType=Application\nName=TremorTracker\n"
                              f"Exec={cmd}\nX-GNOME-Autostart-enabled=true\n", encoding="utf-8")
             elif f.exists():
                 f.unlink()
@@ -122,9 +122,9 @@ class Controller:
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self.icon)
-            self.tray.setToolTip("QuakeForge – monitoring earthquakes")
+            self.tray.setToolTip("TremorTracker – monitoring earthquakes")
             m = QMenu()
-            m.addAction("Open QuakeForge", self.win.bring_to_front)
+            m.addAction("Open TremorTracker", self.win.bring_to_front)
             m.addSeparator()
             self.pause_act = QAction("Pause alerts for 1 hour", m)
             self.pause_act.setCheckable(True)
@@ -233,7 +233,7 @@ class Controller:
     def test_alert(self, tier: str) -> None:
         mag = {"minor": 3.2, "light": 4.4, "moderate": 5.4, "strong": 6.3, "major": 7.4}[tier]
         a = Alert(key="", title=f"TEST – M{mag} earthquake — 12 km N of Testville",
-                  body="This is a test alert from QuakeForge", tier=tier, mag=mag, reason="test",
+                  body="This is a test alert from TremorTracker", tier=tier, mag=mag, reason="test",
                   speak=f"This is a test. Magnitude {mag} earthquake, 12 kilometers north of Testville.")
         if self.tray is not None:
             self.tray.showMessage(a.title, a.body, QSystemTrayIcon.MessageIcon.Information, 8000)
@@ -250,13 +250,13 @@ class Controller:
                 log.info("Auto-installing update %s", info.version)
                 self.updater.download(info)
             elif self.tray is not None:
-                self.tray.showMessage("QuakeForge update available",
+                self.tray.showMessage("TremorTracker update available",
                                       f"Version {info.version} is ready. Click ⬆ Update in the toolbar to install.",
                                       QSystemTrayIcon.MessageIcon.Information, 10_000)
         else:
             self.win.show_update(f"⬆ {info.version} available", "Open the download page")
             if self.tray is not None:
-                self.tray.showMessage("QuakeForge update available",
+                self.tray.showMessage("TremorTracker update available",
                                       f"Version {info.version} is available on GitHub.",
                                       QSystemTrayIcon.MessageIcon.Information, 10_000)
 
@@ -270,8 +270,8 @@ class Controller:
         notes = info.notes.strip()
         if len(notes) > 900:
             notes = notes[:900] + "…"
-        r = QMessageBox.question(self.win, "Update QuakeForge",
-                                 f"Install QuakeForge {info.version} now?\n\nThe app closes for a few seconds "
+        r = QMessageBox.question(self.win, "Update TremorTracker",
+                                 f"Install TremorTracker {info.version} now?\n\nThe app closes for a few seconds "
                                  f"and reopens automatically.\n\n{notes}")
         if r == QMessageBox.StandardButton.Yes:
             self.update_user_requested = True
@@ -281,7 +281,7 @@ class Controller:
         if not (self.s.auto_install_updates or self.update_user_requested):
             return
         if self.tray is not None:
-            self.tray.showMessage("Updating QuakeForge", f"Installing {info.version}. QuakeForge will restart.",
+            self.tray.showMessage("Updating TremorTracker", f"Installing {info.version}. TremorTracker will restart.",
                                   QSystemTrayIcon.MessageIcon.Information, 5000)
         self.win.show_update(f"Installing {info.version}…")
         if self.updater.launch_installer(info):
@@ -291,13 +291,13 @@ class Controller:
         if self.update_info is not None:
             self.win.show_update(f"⬆ Update to {self.update_info.version}", msg)
         if self.update_user_requested or self.updater._manual:
-            QMessageBox.warning(self.win, "QuakeForge update", msg)
+            QMessageBox.warning(self.win, "TremorTracker update", msg)
         self.update_user_requested = False
 
     def _up_to_date(self) -> None:
         if self.updater._manual:
             from .. import __version__
-            QMessageBox.information(self.win, "QuakeForge", f"You're on the latest version ({__version__}).")
+            QMessageBox.information(self.win, "TremorTracker", f"You're on the latest version ({__version__}).")
 
     def check_updates_now(self) -> None:
         self.updater.check(True)
@@ -340,7 +340,7 @@ class Controller:
 
 def main() -> int:
     log_path = setup_logging()
-    log.info("QuakeForge %s starting (log: %s)", __version__, log_path)
+    log.info("TremorTracker %s starting (log: %s)", __version__, log_path)
     if sys.platform == "win32":
         try:
             import ctypes
@@ -378,7 +378,7 @@ def main() -> int:
         ctl = Controller(app, "--minimized" in sys.argv)
     except Exception:  # noqa: BLE001
         log.exception("Startup failed")
-        QMessageBox.critical(None, "QuakeForge", "QuakeForge failed to start. See the log:\n" + str(log_path))
+        QMessageBox.critical(None, "TremorTracker", "TremorTracker failed to start. See the log:\n" + str(log_path))
         return 1
 
     def on_conn():
